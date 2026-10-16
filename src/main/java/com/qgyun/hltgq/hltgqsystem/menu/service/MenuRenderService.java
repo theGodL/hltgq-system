@@ -44,7 +44,7 @@ import java.util.Set;
  * <ul>
  *   <li>权限防护：配置只能作用于基础集合内的节点（改挂目标不在集合时回退原始位置），
  *       配置无法把用户无权的菜单"提权"出来</li>
- *   <li>隐藏节点仍下发（visible=false），由前端决定不渲染</li>
+ *   <li>隐藏节点整枝不下发（服务端净化：接口只返回最终展示树，visible 恒为 true）</li>
  *   <li>锁定节点（如灌区一张图）恒为顶层第一位；固定显示节点（如菜单管理入口）恒为可见</li>
  *   <li>缺失配置时无任何影响，输出即基础树原样</li>
  *   <li>配置表不存在 / 为空时输出即基础树原样，服务可先行部署</li>
@@ -242,8 +242,10 @@ public class MenuRenderService {
 
         // 3) 生效父分组
         Map<String, List<String>> childrenOf = new HashMap<>();
+        Map<String, String> parentOf = new HashMap<>();
         for (String id : flat.keySet()) {
             String p = effectiveParent(id, flat, origParent, cfgMap, locked);
+            parentOf.put(id, p);
             childrenOf.computeIfAbsent(p, k -> new ArrayList<>()).add(id);
         }
         // 4) 排序：锁定最前 → 有 sort_no 段 → 无 sort_no 段按平台 show_order → 输入顺序
@@ -252,19 +254,27 @@ public class MenuRenderService {
             seq.sort(cmp);
         }
 
-        // 5) 自顶层递归渲染（环路防护 + 不可达兜底）
+        // 5) 有效可见集合：自身与生效父链上每一环都可见（任一环节隐藏 → 整枝不输出）
+        Set<String> visibleIds = new HashSet<>();
+        for (String id : flat.keySet()) {
+            if (effectivelyVisible(id, parentOf, cfgMap, noHide)) {
+                visibleIds.add(id);
+            }
+        }
+
+        // 6) 自顶层递归渲染（环路防护 + 不可达兜底；隐藏节点整枝不输出）
         Set<String> visited = new HashSet<>();
         List<RenderNodeVO> menus = new ArrayList<>();
         for (String id : childrenOf.getOrDefault(MenuSupport.ROOT, Collections.emptyList())) {
-            RenderNodeVO vo = renderNode(id, childrenOf, flat, meta, cfgMap, noHide, visited);
+            RenderNodeVO vo = renderNode(id, childrenOf, flat, meta, cfgMap, noHide, visibleIds, visited);
             if (vo != null) {
                 menus.add(vo);
             }
         }
         for (String id : flat.keySet()) {
-            if (!visited.contains(id)) {
+            if (visibleIds.contains(id) && !visited.contains(id)) {
                 log.warn("菜单渲染存在不可达节点（可能存在配置环），已挂到顶层兜底: {}", id);
-                RenderNodeVO vo = renderNode(id, childrenOf, flat, meta, cfgMap, noHide, visited);
+                RenderNodeVO vo = renderNode(id, childrenOf, flat, meta, cfgMap, noHide, visibleIds, visited);
                 if (vo != null) {
                     menus.add(vo);
                 }
@@ -354,9 +364,36 @@ public class MenuRenderService {
         };
     }
 
+    /** 节点自身生效可见性：固定显示节点强制可见；否则按配置，无配置默认显示 */
+    private boolean nodeVisible(String id, Map<String, MenuConfig> cfgMap, Set<String> noHide) {
+        if (noHide.contains(id)) {
+            return true;
+        }
+        MenuConfig cfg = cfgMap.get(id);
+        return cfg == null || cfg.getVisible() == null || cfg.getVisible() != 0;
+    }
+
+    /** 有效可见：自身与沿生效父链到根的每一环都可见；任一环节隐藏则整枝不输出 */
+    private boolean effectivelyVisible(String id, Map<String, String> parentOf,
+                                       Map<String, MenuConfig> cfgMap, Set<String> noHide) {
+        String cur = id;
+        int guard = 0;
+        while (cur != null && !MenuSupport.ROOT.equals(cur) && guard++ < 1000) {
+            if (!nodeVisible(cur, cfgMap, noHide)) {
+                return false;
+            }
+            cur = parentOf.get(cur);
+        }
+        return true;
+    }
+
     private RenderNodeVO renderNode(String id, Map<String, List<String>> childrenOf, Map<String, RawNode> flat,
                                     Map<String, PlatformMenu> meta, Map<String, MenuConfig> cfgMap,
-                                    Set<String> noHide, Set<String> visited) {
+                                    Set<String> noHide, Set<String> visibleIds, Set<String> visited) {
+        if (!visibleIds.contains(id)) {
+            // 隐藏节点整枝不输出（含其后代）：接口只返回最终展示树
+            return null;
+        }
         if (!visited.add(id)) {
             return null;
         }
@@ -378,14 +415,14 @@ public class MenuRenderService {
         vo.setName(name);
         // 类型：平台库权威，接口值兜底归一
         vo.setType(m != null ? m.getDisplayType() : normalizeType(raw == null ? null : raw.type));
-        // 显隐：固定显示节点强制可见；否则无配置默认显示
-        vo.setVisible(noHide.contains(id) || cfg == null || cfg.getVisible() == null || cfg.getVisible() != 0);
+        // 显隐：净化输出恒为可见（保留字段，兼容前端旧逻辑）
+        vo.setVisible(nodeVisible(id, cfgMap, noHide));
 
         List<String> childIds = childrenOf.get(id);
         if (childIds != null && !childIds.isEmpty()) {
             List<RenderNodeVO> children = new ArrayList<>();
             for (String cid : childIds) {
-                RenderNodeVO child = renderNode(cid, childrenOf, flat, meta, cfgMap, noHide, visited);
+                RenderNodeVO child = renderNode(cid, childrenOf, flat, meta, cfgMap, noHide, visibleIds, visited);
                 if (child != null) {
                     children.add(child);
                 }
