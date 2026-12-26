@@ -2,6 +2,7 @@ package com.qgyun.hltgq.hltgqsystem.menu.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.qgyun.hltgq.hltgqsystem.auth.DataScopeService;
 import com.qgyun.hltgq.hltgqsystem.auth.SessionContextService;
 import com.qgyun.hltgq.hltgqsystem.auth.UnauthorizedException;
 import com.qgyun.hltgq.hltgqsystem.menu.PlatformApiException;
@@ -65,6 +66,9 @@ public class MenuRenderService {
     private SessionContextService sessionContextService;
 
     @Autowired
+    private DataScopeService dataScopeService;
+
+    @Autowired
     private RestTemplate platformRestTemplate;
 
     /** 平台菜单接口（按登录用户下发可见菜单） */
@@ -78,6 +82,13 @@ public class MenuRenderService {
     /** 固定显示节点 ID（逗号分隔）：渲染时强制可见（不可隐藏） */
     @Value("${menu.no-hide-menu-ids:}")
     private String noHideMenuIdsRaw;
+
+    /**
+     * 麻塘湖数据范围登录人（部门 mthsksnglzx / 角色 MTH）可见菜单 ID 白名单（逗号分隔）：
+     * 仅灌区一张图 + 运行监测/实时监测及其子菜单，其余节点整枝不下发。
+     */
+    @Value("${menu.mth-allowed-menu-ids:Yg0tLCC0v0IUKnS9VEPe,78cd1df350c7767c90b7bdecf0d8f16b,PA6a9aEOEy1LQgDE2ld,24aFmx3ExTJpszYfIU1,h0OpCMqNLBom7tYfyPv,mD5WROcuDbDyWz4OsVP,C11rdMJAguNjMhnpena,TooC7PIUFlZZHMfcuUN,xv11Tp2nZYHi5S62jma,kI7dD6dlUgqpN9cwOJU,ozGusBG7HQjCZAYZwDH,tygdgeqWiWO5gg86zCd}")
+    private String mthAllowedMenuIdsRaw;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -228,6 +239,10 @@ public class MenuRenderService {
     // ==================== 叠加核心 ====================
 
     private MenuTreeVO buildOverlayTree(List<RawNode> baseRoots) {
+        // 0) 数据范围收口：麻塘湖部门/角色登录人只保留白名单菜单（一张图 + 运行监测/实时监测）
+        if (dataScopeService.isMthScoped()) {
+            baseRoots = filterByAllowedIds(baseRoots, MenuSupport.parseIdSet(mthAllowedMenuIdsRaw));
+        }
         // 1) 扁平化基础树（保留原始父链与输入顺序）
         Map<String, RawNode> flat = new LinkedHashMap<>();
         Map<String, String> origParent = new HashMap<>();
@@ -503,6 +518,33 @@ public class MenuRenderService {
         }
         String one = s.replaceAll("\\s+", " ");
         return one.length() <= max ? one : one.substring(0, max) + "...(截断)";
+    }
+
+    /**
+     * 按菜单 ID 白名单裁剪基础树：节点自身命中或存在命中后代才保留（保留祖先路径），
+     * 其余节点整枝剔除以实现“其他菜单不可见”。
+     */
+    private List<RawNode> filterByAllowedIds(List<RawNode> nodes, Set<String> allowed) {
+        List<RawNode> result = new ArrayList<>();
+        if (nodes == null || nodes.isEmpty() || allowed == null || allowed.isEmpty()) {
+            return result;
+        }
+        for (RawNode node : nodes) {
+            if (node == null || !StringUtils.hasText(node.id)) {
+                continue;
+            }
+            List<RawNode> filteredChildren = filterByAllowedIds(node.children, allowed);
+            if (!allowed.contains(node.id) && filteredChildren.isEmpty()) {
+                continue;
+            }
+            RawNode copy = new RawNode();
+            copy.id = node.id;
+            copy.name = node.name;
+            copy.type = node.type;
+            copy.children = filteredChildren.isEmpty() ? null : filteredChildren;
+            result.add(copy);
+        }
+        return result;
     }
 
     /** 基础树节点（接口结构兼容层的中间表示） */

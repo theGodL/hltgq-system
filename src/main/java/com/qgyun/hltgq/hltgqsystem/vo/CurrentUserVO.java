@@ -22,4 +22,10 @@ public class CurrentUserVO {
 
     /** 登录名（t_apaas_uc_user.login_name） */
     private String loginName;
+
+    /**
+     * 数据范围：命中麻塘湖部门（mthsksnglzx）/ 角色（MTH）时为 "mth"（仅可见麻塘湖灌区数据与菜单），
+     * 其余登录人为 null（不受限）。
+     */
+    private String dataScope;
 }

@@ -1,5 +1,6 @@
 package com.qgyun.hltgq.hltgqsystem.controller;
 
+import com.qgyun.hltgq.hltgqsystem.auth.DataScopeService;
 import com.qgyun.hltgq.hltgqsystem.auth.RolePermissionService;
 import com.qgyun.hltgq.hltgqsystem.auth.SessionContextService;
 import com.qgyun.hltgq.hltgqsystem.auth.UserContext;
@@ -26,6 +27,9 @@ public class AuthController {
     @Autowired
     private RolePermissionService rolePermissionService;
 
+    @Autowired
+    private DataScopeService dataScopeService;
+
     /**
      * 当前登录人：拦截器开启时优先复用 ThreadLocal，否则从请求重新解析。
      */
@@ -39,6 +43,7 @@ public class AuthController {
         CurrentUserVO vo = new CurrentUserVO();
         BeanUtils.copyProperties(user, vo);
         vo.setAdmin(rolePermissionService.isAdmin(user));
+        vo.setDataScope(dataScopeService.currentScope());
         return vo;
     }
 }
