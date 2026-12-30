@@ -80,7 +80,8 @@ public interface RoleAdminQueryMapper {
             "  AND bl.\"rel_id\" = u.\"id\" AND bl.\"biz_id\" = #{roleId})")
     List<OverviewRow> selectOverviewMembers(@Param("roleId") String roleId);
 
-    /** 候选用户（添加成员弹窗检索，排除已在角色中的用户） */
+    /** 候选用户（添加成员弹窗检索，排除已在角色中的用户）
+     *  ⚠️ KingbaseES 下绑定参数参与 || 拼接会被按布尔解释，模糊匹配必须用 concat() */
     @Select("<script>" +
             "SELECT u.\"id\" AS \"userId\", u.\"login_name\" AS \"loginName\", u.\"name\" AS \"userName\", u.\"mobile\" AS \"mobile\", " +
             "o.\"name\" AS \"orgName\" " +
@@ -92,7 +93,7 @@ public interface RoleAdminQueryMapper {
             "  WHERE rel.\"corp_code\" = 'hltgq' AND rel.\"biz_id\" = #{roleId} AND rel.\"field_id\" = #{fieldId} " +
             "  AND rel.\"rel_id\" = u.\"id\") " +
             "<if test='keyword != null and keyword != \"\"'>" +
-            "AND (u.\"name\" LIKE '%' || #{keyword} || '%' OR u.\"login_name\" LIKE '%' || #{keyword} || '%' OR u.\"mobile\" LIKE '%' || #{keyword} || '%')" +
+            "AND (u.\"name\" LIKE concat('%', #{keyword}, '%') OR u.\"login_name\" LIKE concat('%', #{keyword}, '%') OR u.\"mobile\" LIKE concat('%', #{keyword}, '%'))" +
             "</if>" +
             " ORDER BY u.\"name\" LIMIT 200" +
             "</script>")
@@ -108,7 +109,7 @@ public interface RoleAdminQueryMapper {
             "  WHERE rel.\"corp_code\" = 'hltgq' AND rel.\"biz_id\" = #{roleId} AND rel.\"field_id\" = 'ORG' " +
             "  AND rel.\"rel_id\" = o.\"id\") " +
             "<if test='keyword != null and keyword != \"\"'>" +
-            "AND (o.\"name\" LIKE '%' || #{keyword} || '%' OR o.\"code\" LIKE '%' || #{keyword} || '%')" +
+            "AND (o.\"name\" LIKE concat('%', #{keyword}, '%') OR o.\"code\" LIKE concat('%', #{keyword}, '%'))" +
             "</if>" +
             " ORDER BY o.\"name\" LIMIT 200" +
             "</script>")
