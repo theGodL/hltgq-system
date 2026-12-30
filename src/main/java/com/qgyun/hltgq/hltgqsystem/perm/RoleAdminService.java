@@ -406,23 +406,23 @@ public class RoleAdminService {
             payload.put("roleId", roleId);
             payload.put("allow", allow);
             payload.put("changed", true);
-            // comps：保留非权限点项（平台组件权限），按本次勾选重建权限点项
-            List<Map<String, String>> comps = new ArrayList<>();
+            // comps：保留非权限点项（平台组件权限），按本次勾选重建权限点项（allow 为布尔，与平台格式一致）
+            List<Map<String, Object>> comps = new ArrayList<>();
             if (existingRoot != null && existingRoot.path("comps").isArray()) {
                 for (JsonNode comp : existingRoot.path("comps")) {
                     String key = comp.path("key").asText("");
                     if (StringUtils.hasText(key) && !key.contains(":")) {
-                        Map<String, String> kept = new LinkedHashMap<>();
+                        Map<String, Object> kept = new LinkedHashMap<>();
                         kept.put("key", key);
-                        kept.put("allow", String.valueOf(comp.path("allow").asBoolean(false)));
+                        kept.put("allow", comp.path("allow").asBoolean(false));
                         comps.add(kept);
                     }
                 }
             }
             for (String code : pointCodes) {
-                Map<String, String> added = new LinkedHashMap<>();
+                Map<String, Object> added = new LinkedHashMap<>();
                 added.put("key", code);
-                added.put("allow", "true");
+                added.put("allow", Boolean.TRUE);
                 comps.add(added);
             }
             if (!comps.isEmpty()) {
@@ -461,6 +461,7 @@ public class RoleAdminService {
             vo.put("roleId", r.getRoleId());
             vo.put("roleCode", r.getRoleCode());
             vo.put("roleName", r.getRoleName());
+            vo.put("builtIn", BUILT_IN_CODES.contains(r.getRoleCode()) || "#INNER#".equals(r.getRoleType()));
             DataScopeRule rule = roleRules.get(r.getRoleCode());
             vo.put("scope", rule == null ? ScopeRuleService.SCOPE_ALL : rule.getScopeCode());
             return vo;
@@ -489,6 +490,10 @@ public class RoleAdminService {
             }
             if (!StringUtils.hasText(subjectCode)) {
                 throw new IllegalArgumentException("主体编码不能为空");
+            }
+            if (SUBJECT_ROLE.equals(subjectType) && BUILT_IN_CODES.contains(subjectCode)) {
+                // 内置管理员角色豁免数据范围，不允许配置受限规则
+                throw new IllegalArgumentException("内置管理员角色不允许配置数据范围规则: " + subjectCode);
             }
             if (!VALID_SCOPES.contains(scope)) {
                 throw new IllegalArgumentException("数据范围非法: " + scope);

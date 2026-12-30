@@ -56,7 +56,7 @@ public class MenuAuthFilter {
         }
         String userId = user.getUserId().trim();
         try {
-            if (rolePermissionService.isSystemAdmin(userId)) {
+            if (rolePermissionService.isAdmin(user)) {
                 return null;
             }
             List<RoleAdminQueryMapper.UserRoleRow> roles = roleAdminQueryMapper.selectUserRoleRows(userId);

@@ -105,6 +105,8 @@ WHERE r."corp_code" = 'hltgq'
   AND m."corp_code" = 'hltgq'
   AND m."type" = '#LINK#'
   AND m."use_status" = '#ENABLED#'
+  -- 排除「权限管理」入口：该菜单仅管理员可见（豁免过滤），不初始化给普通角色，避免重复执行本段时误授权
+  AND m."id" <> 'HltgqRolePermMenu001'
   AND NOT EXISTS (
     SELECT 1 FROM "qixiao-apaas"."t_apaas_auth_page" p
     WHERE p."corp_code" = 'hltgq'
@@ -136,14 +138,14 @@ WHERE NOT EXISTS (
 -- 2.2 隐藏旧「角色管理」「角色分配」入口（旁路配置显隐，可随时改回 visible=1 回滚）
 INSERT INTO "qixiao-apaas"."t_auto_hltgq_menu_config"
     ("id", "corp_code", "menu_id", "visible", "created_at", "updated_at", "updated_by")
-SELECT 'mc_hide_role_mgmt_001', 'hltgq', 'Hhbc14qISkBoxiBYSYp', 0, now(), now(), 'admin'
+SELECT substr(md5('hide_role_mgmt' || clock_timestamp()::text), 1, 21), 'hltgq', 'Hhbc14qISkBoxiBYSYp', 0, now(), now(), 'admin'
 WHERE NOT EXISTS (
     SELECT 1 FROM "qixiao-apaas"."t_auto_hltgq_menu_config"
     WHERE "corp_code" = 'hltgq' AND "menu_id" = 'Hhbc14qISkBoxiBYSYp'
 );
 INSERT INTO "qixiao-apaas"."t_auto_hltgq_menu_config"
     ("id", "corp_code", "menu_id", "visible", "created_at", "updated_at", "updated_by")
-SELECT 'mc_hide_role_assign_01', 'hltgq', 'Zm2bI895u9JkvG3HhiR', 0, now(), now(), 'admin'
+SELECT substr(md5('hide_role_assign' || clock_timestamp()::text), 1, 21), 'hltgq', 'Zm2bI895u9JkvG3HhiR', 0, now(), now(), 'admin'
 WHERE NOT EXISTS (
     SELECT 1 FROM "qixiao-apaas"."t_auto_hltgq_menu_config"
     WHERE "corp_code" = 'hltgq' AND "menu_id" = 'Zm2bI895u9JkvG3HhiR'

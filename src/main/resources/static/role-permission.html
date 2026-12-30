@@ -244,6 +244,9 @@ input[type=checkbox]{width:15px;height:15px;accent-color:#1677ff;cursor:pointer}
     $('confirmOk').onclick = function () { $('confirmDlg').classList.remove('show'); cb(); };
   }
   function api(method, url, body) {
+    // 接口基址（与 menu-admin.html 同约定：相对当前页面目录，Nginx 按 /hltgq-system 前缀路由）
+    var BASE = location.pathname.replace(/[^/]*$/, '');
+    url = BASE + url.replace(/^\//, '');
     var opt = { method: method, credentials: 'include', headers: { Accept: 'application/json' } };
     if (body !== undefined) {
       opt.headers['Content-Type'] = 'application/json;charset=UTF-8';
@@ -576,8 +579,6 @@ input[type=checkbox]{width:15px;height:15px;accent-color:#1677ff;cursor:pointer}
   }
   function renderDeptTable(kw) {
     kw = (kw || '').trim().toLowerCase();
-    var rows = Object.keys(S.deptState).map(function (code) { return S.deptState[code]; })
-      .filter(function (d) { return !kw || d.orgName.toLowerCase().indexOf(kw) >= 0 || code.toLowerCase().indexOf(kw) >= 0; });
     var html = '<table class="scope-table"><thead><tr><th>部门</th><th>编码</th><th>人数</th><th>数据范围</th></tr></thead><tbody>';
     Object.keys(S.deptState).forEach(function (code) {
       var d = S.deptState[code];
@@ -593,8 +594,11 @@ input[type=checkbox]{width:15px;height:15px;accent-color:#1677ff;cursor:pointer}
     var html = '<table class="scope-table"><thead><tr><th>角色</th><th>编码</th><th>数据范围</th></tr></thead><tbody>';
     Object.keys(S.roleScopeState).forEach(function (code) {
       var r = S.roleScopeState[code];
-      html += '<tr><td>' + esc(r.roleName) + '</td><td>' + esc(code) + '</td>' +
-        '<td>' + scopeSelect('ROLE', code, r.scope) + '</td></tr>';
+      var locked = r.builtIn === true;
+      html += '<tr><td>' + esc(r.roleName) + (locked ? ' <span class="lock">🔒</span>' : '') + '</td><td>' + esc(code) + '</td>' +
+        '<td>' + (locked
+          ? '<span class="scope-tag scope-all">全部数据（豁免）</span>'
+          : scopeSelect('ROLE', code, r.scope)) + '</td></tr>';
     });
     html += '</tbody></table>';
     $('roleScopeBox').innerHTML = html;
@@ -617,6 +621,7 @@ input[type=checkbox]{width:15px;height:15px;accent-color:#1677ff;cursor:pointer}
     });
     Object.keys(S.roleScopeState).forEach(function (code) {
       var r = S.roleScopeState[code];
+      if (r.builtIn === true) return; // 内置管理员豁免数据范围，不提交规则
       items.push({ subjectType: 'ROLE', subjectId: r.roleId, subjectCode: code, scope: r.scope, enabled: true });
     });
     api('POST', '/role-admin/data-scope', items).then(function (data) {
