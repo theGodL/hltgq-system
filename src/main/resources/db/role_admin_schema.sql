@@ -10,7 +10,6 @@
 -- ------------------------------------------------------------------
 -- 第 1 段（部署前执行）
 -- ------------------------------------------------------------------
-
 -- 1.1 按钮权限点定义表（权限点 = 手写页面敏感按钮的统一编码，格式 模块:动作）
 CREATE TABLE IF NOT EXISTS "qixiao-apaas"."t_auto_hltgq_perm_point" (
     "id"         varchar(32)  PRIMARY KEY,
@@ -82,6 +81,36 @@ VALUES
     ('dsr_org_mth', 'hltgq', 'ORG',  'K0JinBouPL3nOSjX250', 'mthsksnglzx', 'mth', 1, '麻塘湖水库枢纽管理中心（部门，兼容原硬编码）', 'admin'),
     ('dsr_role_mth','hltgq', 'ROLE', 'xbWCQIpPgF5yFMD9vm3', 'MTH',         'mth', 1, '麻塘湖业主（角色，兼容原硬编码）',             'admin')
 ON CONFLICT ("corp_code", "subject_type", "subject_code") DO NOTHING;
+
+-- 1.5 现存角色菜单授权初始化（通用菜单过滤的前提数据）：
+--     通用过滤按"用户全部角色授权的交集"裁剪菜单，因此每个非内置角色都需有授权记录，
+--     否则其持有者将看不到任何菜单（交集为空）。
+--     初始化口径 = 保持现状：
+--     · default1 / FSZ / SZ / ZZ / YXBZ / YXBY / ZZ-ZL → 全部已启用菜单叶子（现状全量可见）；
+--     · MTH 保持既有 10 条受限授权（灌区一张图 + 实时监测 9 页），不在此补全；
+--     · 内置管理员（hltgq_default_admin / administra）豁免过滤，无需授权记录；
+--     · 幂等：按 (role_id, page_id) 已存在 allow=true 记录则跳过。
+INSERT INTO "qixiao-apaas"."t_apaas_auth_page"
+    ("id", "corp_code", "config_json", "_source", "page_id", "role_id", "created_at", "created_by")
+SELECT
+    substr(md5(random()::text || clock_timestamp()::text || r."id" || m."id"), 1, 21),
+    'hltgq',
+    '{"allow":true,"role":"' || r."id" || '","page":"' || m."id" || '"}',
+    'AsLaLUASp3yH2sp35Bj',
+    m."id", r."id", now(), 'admin'
+FROM "qixiao-apaas"."t_apaas_auth_role" r
+CROSS JOIN "qixiao-apaas"."t_apaas_sys_menu" m
+WHERE r."corp_code" = 'hltgq'
+  AND r."code" IN ('default1', 'FSZ', 'SZ', 'ZZ', 'YXBZ', 'YXBY', 'ZZ-ZL')
+  AND m."corp_code" = 'hltgq'
+  AND m."type" = '#LINK#'
+  AND m."use_status" = '#ENABLED#'
+  AND NOT EXISTS (
+    SELECT 1 FROM "qixiao-apaas"."t_apaas_auth_page" p
+    WHERE p."corp_code" = 'hltgq'
+      AND p."role_id" = r."id"
+      AND p."page_id" = m."id"
+      AND p."config_json" LIKE '%"allow":true%');
 
 -- ------------------------------------------------------------------
 -- 第 2 段（新页面验证通过后执行：菜单切换）

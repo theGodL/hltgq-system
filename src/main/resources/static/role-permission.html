@@ -141,7 +141,7 @@ input[type=checkbox]{width:15px;height:15px;accent-color:#1677ff;cursor:pointer}
 
     <!-- Tab 2：功能权限 -->
     <div class="tab-body" id="tab-perms">
-      <div class="perm-tip">勾选菜单即允许该角色访问对应页面；权限点为页面内敏感按钮（蓝色标签），未勾选的权限点对应按钮对该角色隐藏。内置管理员固定拥有全部权限。</div>
+      <div class="perm-tip">勾选菜单即允许该角色访问对应页面；权限点为页面内敏感按钮（蓝色标签），未勾选的权限点对应按钮对该角色隐藏。内置管理员固定拥有全部权限。用户拥有多个角色时，菜单按各角色授权的交集（最严格）生效；角色未配置任何页面授权时，其用户将看不到菜单——请新建角色先配置权限、再分配成员。</div>
       <div class="perm-tree" id="permTree"><div class="empty">请选择角色</div></div>
       <div class="perm-actions">
         <button class="btn btn-primary" id="btnSavePerms">保存功能权限</button>

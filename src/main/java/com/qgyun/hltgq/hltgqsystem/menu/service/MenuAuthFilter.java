@@ -8,7 +8,6 @@ import com.qgyun.hltgq.hltgqsystem.perm.mapper.RoleAdminQueryMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -17,24 +16,25 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 菜单授权过滤器：按登录人角色的页面授权（t_apaas_auth_page.allow）裁剪菜单树。
- * <p>口径（与原 MTH 白名单行为完全兼容）：
+ * 菜单授权过滤器：按登录人角色的页面授权（t_apaas_auth_page.allow）裁剪菜单树——通用机制。
+ * <p>口径：
  * <ul>
- *   <li>管理员 / 无角色 / 角色未启用过滤：不过滤（返回 null）；</li>
- *   <li>用户角色中存在任一「启用过滤」角色（默认 MTH）：进入过滤，允许集合 =
- *       这些角色 allow=true 的 page_id 并集（page_id 与菜单 id 同一体系）；</li>
- *   <li>启用过滤但角色无任何授权记录 → 允许集合为空（安全语义：全隐藏，不放大权限）。</li>
+ *   <li>管理员：不过滤（全量）；</li>
+ *   <li>普通用户：取其**全部角色**页面授权集合的**交集（最严格）**作为可见菜单；
+ *       page_id 与菜单 id 同一体系，分组节点由后代命中自动推导；</li>
+ *   <li>交集语义的原因：default1（通用账户）是全员底盘角色（初始化为全量授权），
+ *       受限角色（如 MTH）与它取交集才能正确生效，并集会被底盘全量稀释；</li>
+ *   <li>未配置任何授权的角色（如新建角色）贡献空集 → 持有者看不到任何菜单
+ *       （新角色需先在权限管理页配置权限、再分配成员）；</li>
+ *   <li>无角色用户（现库不存在）：兜底不过滤保持现状。</li>
  * </ul>
- * <p>MTH 角色 10 条既有授权（灌区一张图 + 实时监测 9 页）与原硬编码白名单结果一致。
+ * <p>现存角色授权已由 role_admin_schema.sql 初始化：default1 / FSZ / SZ / ZZ / YXBZ / YXBY / ZZ-ZL
+ * 全量（保持现状），MTH 10 条受限（灌区一张图 + 实时监测 9 页），内置管理员豁免。
  */
 @Service
 public class MenuAuthFilter {
 
     private static final Logger log = LoggerFactory.getLogger(MenuAuthFilter.class);
-
-    /** 启用授权过滤的角色编码（逗号分隔）。新角色按需加入配置；无记录角色默认不过滤 */
-    @Value("${menu.auth-filter-role-codes:MTH}")
-    private String authFilterRoleCodes;
 
     @Autowired
     private RolePermissionService rolePermissionService;
@@ -46,7 +46,8 @@ public class MenuAuthFilter {
     private RoleAdminQueryMapper roleAdminQueryMapper;
 
     /**
-     * 解析当前登录人的菜单允许集合；null = 不过滤（管理员 / 无启用过滤角色 / 判定异常放行原树）。
+     * 解析当前登录人的菜单允许集合；null = 不过滤（管理员 / 无角色兜底）。
+     * 判定异常时返回空集合（全盲优于越权展示）。
      */
     public Set<String> resolveAllowedMenuIds() {
         UserContext user = UserContextHolder.currentUser();
@@ -60,26 +61,21 @@ public class MenuAuthFilter {
             }
             List<RoleAdminQueryMapper.UserRoleRow> roles = roleAdminQueryMapper.selectUserRoleRows(userId);
             if (roles == null || roles.isEmpty()) {
+                // 无角色用户兜底：保持现状全量（现库不存在该情况，纯防御）
                 return null;
             }
-            Set<String> filterCodes = MenuSupport.parseIdSet(authFilterRoleCodes);
-            if (filterCodes.isEmpty()) {
-                return null;
-            }
-            boolean enterFilter = roles.stream()
-                    .anyMatch(r -> filterCodes.contains(r.getRoleCode()));
-            if (!enterFilter) {
-                return null;
-            }
-            Set<String> allowed = new HashSet<>();
+            Set<String> intersection = null;
             for (RoleAdminQueryMapper.UserRoleRow role : roles) {
-                if (!filterCodes.contains(role.getRoleCode())) {
-                    continue;
+                Set<String> allow = permGrantService.allowPageIdsOfRole(role.getRoleId());
+                if (intersection == null) {
+                    intersection = new HashSet<>(allow);
+                } else {
+                    intersection.retainAll(allow);
                 }
-                allowed.addAll(permGrantService.allowPageIdsOfRole(role.getRoleId()));
             }
-            log.info("菜单授权过滤生效 userId={}, allowedMenuIds={}", userId, allowed.size());
-            return allowed;
+            log.info("菜单授权过滤生效 userId={}, roles={}, allowedMenuIds={}", userId,
+                    roles.size(), intersection == null ? 0 : intersection.size());
+            return intersection == null ? new HashSet<>() : intersection;
         } catch (Exception e) {
             // 判定异常时不放大权限：返回空集合（全隐藏）优于越权展示
             log.error("菜单授权过滤判定失败 userId={}，按空集合处理：{}", userId, e.getMessage());
