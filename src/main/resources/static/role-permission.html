@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>权限管理</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;background:#f5f7fa;color:#333;font-size:14px;-webkit-font-smoothing:antialiased}
+.page{display:flex;gap:14px;padding:16px 20px 48px;align-items:flex-start}
+/* ===== 左栏：角色列表 ===== */
+.roles{width:250px;flex:none;background:#fff;border-radius:8px;box-shadow:0 1px 2px rgba(0,0,0,.04);overflow:hidden}
+.roles-hd{padding:12px 14px;border-bottom:1px solid #e2e8f0;display:flex;gap:8px;align-items:center}
+.roles-hd input{flex:1;min-width:0}
+.roles-list{max-height:calc(100vh - 190px);overflow-y:auto;padding:8px}
+.role-item{padding:9px 12px;border-radius:8px;border:1px solid transparent;cursor:pointer;transition:all .15s;margin-bottom:4px}
+.role-item:hover{background:#f8fafc}
+.role-item.active{background:#eff6ff;border-color:#bfdbfe}
+.role-item .rname{font-size:13px;font-weight:600;color:#1e293b;display:flex;align-items:center;gap:6px}
+.role-item .rmeta{font-size:12px;color:#94a3b8;margin-top:3px;display:flex;gap:8px;flex-wrap:wrap}
+.scope-tag{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:4px;font-size:11px}
+.scope-mth{background:#fff7e6;color:#d48806}
+.scope-hlt{background:#e6fffb;color:#08979c}
+.scope-all{background:#f0f5ff;color:#2f54eb}
+.lock{font-size:11px;color:#d48806}
+/* ===== 右侧主区 ===== */
+.main{flex:1;min-width:0;background:#fff;border-radius:8px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.main-hd{padding:14px 18px;border-bottom:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.main-hd .title{font-size:16px;font-weight:700;color:#1e293b;display:flex;align-items:center;gap:10px}
+.main-hd .desc{font-size:12px;color:#94a3b8;margin-top:4px;max-width:640px}
+.tabs{display:flex;gap:2px;padding:0 18px;border-bottom:1px solid #e2e8f0}
+.tab{padding:11px 14px;font-size:13px;color:#64748b;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tab.active{color:#1677ff;border-bottom-color:#1677ff;font-weight:600}
+.tab-body{padding:16px 18px;display:none}
+.tab-body.active{display:block}
+/* ===== 通用 ===== */
+.btn{display:inline-flex;align-items:center;justify-content:center;height:30px;padding:0 14px;border:1px solid transparent;border-radius:6px;font-size:13px;font-family:inherit;cursor:pointer;transition:all .2s}
+.btn-primary{background:#1677ff;color:#fff;border-color:#1677ff}
+.btn-primary:hover{background:#4096ff}
+.btn-default{background:#fff;color:#333;border-color:#d9d9d9}
+.btn-default:hover{color:#1677ff;border-color:#1677ff}
+.btn-danger{background:#ff4d4f;color:#fff;border-color:#ff4d4f}
+.btn-danger:hover{background:#ff7875}
+.btn-sm{height:26px;padding:0 10px;font-size:12px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+input,select{height:30px;padding:0 10px;border:1px solid #d9d9d9;border-radius:6px;font-size:13px;font-family:inherit;color:#333;outline:none;transition:border-color .2s}
+input:focus,select:focus{border-color:#1677ff}
+table{width:100%;border-collapse:collapse}
+th{background:#f8fafc;color:#64748b;font-size:12px;font-weight:600;text-align:left;padding:9px 12px;border-bottom:1px solid #e2e8f0;white-space:nowrap}
+td{padding:9px 12px;border-bottom:1px solid #f1f5f9;font-size:13px;color:#334155}
+tr:hover td{background:#f8fafc}
+.act-btn{background:none;border:none;color:#1677ff;cursor:pointer;font-size:12px;padding:2px 6px;border-radius:4px;font-family:inherit}
+.act-btn:hover{background:#eff6ff}
+.act-btn.danger{color:#ff4d4f}
+.act-btn.danger:hover{background:#fff2f0}
+.empty{padding:36px;text-align:center;color:#bfbfbf;font-size:13px}
+.banner{display:none;margin-bottom:12px;padding:9px 13px;border-radius:6px;background:#f6ffed;border:1px solid #b7eb8f;color:#389e0d;font-size:13px}
+.banner.err{background:#fff2f0;border-color:#ffccc7;color:#cf1322}
+.toast{position:fixed;right:24px;bottom:24px;z-index:2000;background:#f6ffed;border:1px solid #b7eb8f;color:#389e0d;padding:10px 16px;border-radius:6px;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.08);opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+.toast.err{background:#fff2f0;border-color:#ffccc7;color:#cf1322}
+.dlg-mask{display:none;position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:3000;align-items:center;justify-content:center}
+.dlg-mask.show{display:flex}
+.dlg{width:440px;max-width:calc(100vw - 48px);max-height:calc(100vh - 80px);overflow-y:auto;background:#fff;border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.16);padding:18px 20px}
+.dlg-title{font-size:15px;font-weight:600;color:#1f1f1f;margin-bottom:12px}
+.dlg-body{font-size:13px;color:#595959;line-height:1.7;margin-bottom:16px}
+.dlg-actions{display:flex;justify-content:flex-end;gap:8px}
+.form-item{margin-bottom:12px}
+.form-item label{display:block;font-size:12px;color:#64748b;margin-bottom:5px}
+.form-item input,.form-item select{width:100%}
+.cand-list{max-height:320px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:6px}
+.cand-item{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid #f1f5f9;cursor:pointer;font-size:13px}
+.cand-item:hover{background:#f8fafc}
+.cand-item:last-child{border-bottom:none}
+/* ===== 功能权限树 ===== */
+.perm-tree{user-select:none;max-height:calc(100vh - 320px);overflow-y:auto;border:1px solid #e2e8f0;border-radius:6px;padding:8px}
+.prow{display:flex;align-items:center;gap:8px;min-height:32px;padding:2px 8px;border-radius:6px}
+.prow:hover{background:#f8fafc}
+.pname{font-size:13px;color:#1f1f1f;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pchildren{padding-left:22px;border-left:1px dashed #e8e8e8;margin-left:13px}
+.caret{width:16px;text-align:center;color:#8c8c8c;cursor:pointer;font-size:12px;flex:none}
+.caret.leaf{cursor:default;color:#e0e0e0}
+.sensitive-tag{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:4px;font-size:11px;background:#e6f4ff;color:#0958d9;border:1px solid #91caff}
+.perm-point{display:inline-flex;align-items:center;gap:5px;margin-left:6px}
+.perm-point label{font-size:12px;color:#475569;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+.perm-point input[type=checkbox]{width:13px;height:13px;accent-color:#1677ff;cursor:pointer}
+input[type=checkbox]{width:15px;height:15px;accent-color:#1677ff;cursor:pointer}
+.perm-tip{font-size:12px;color:#94a3b8;margin:8px 0 10px}
+.perm-actions{display:flex;gap:8px;margin-top:12px}
+/* ===== 数据权限 ===== */
+.scope-toolbar{display:flex;gap:10px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+.scope-table td select{width:150px}
+.sub-title{font-size:13px;font-weight:600;color:#334155;margin:16px 0 8px;display:flex;align-items:center;gap:6px}
+.sub-title:first-of-type{margin-top:0}
+.perm-deny{position:fixed;inset:0;z-index:99999;background:#f5f7fa;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+</style>
+</head>
+<body>
+<div class="page">
+  <!-- 左栏：角色列表 -->
+  <div class="roles">
+    <div class="roles-hd">
+      <input id="roleSearch" placeholder="搜索角色名称/编码">
+      <button class="btn btn-primary btn-sm" id="btnAddRole">新增</button>
+    </div>
+    <div class="roles-list" id="roleList"><div class="empty">加载中...</div></div>
+  </div>
+
+  <!-- 右侧主区 -->
+  <div class="main">
+    <div class="main-hd">
+      <div>
+        <div class="title"><span id="curRoleName">—</span><span class="lock" id="curRoleLock" style="display:none">内置角色</span></div>
+        <div class="desc" id="curRoleDesc"></div>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-default btn-sm" id="btnEditRole">编辑</button>
+        <button class="btn btn-danger btn-sm" id="btnDelRole">删除</button>
+      </div>
+    </div>
+    <div class="tabs">
+      <div class="tab active" data-tab="members">角色成员</div>
+      <div class="tab" data-tab="perms">功能权限</div>
+      <div class="tab" data-tab="scope">数据权限</div>
+    </div>
+
+    <div class="banner" id="banner"></div>
+
+    <!-- Tab 1：角色成员 -->
+    <div class="tab-body active" id="tab-members">
+      <div style="display:flex;gap:2px;margin-bottom:12px;flex-wrap:wrap">
+        <button class="btn btn-default btn-sm grp-btn active" data-grp="USER">人员</button>
+        <button class="btn btn-default btn-sm grp-btn" data-grp="ORG">部门</button>
+        <button class="btn btn-default btn-sm grp-btn" data-grp="BLACK_LIST">黑名单</button>
+        <button class="btn btn-default btn-sm grp-btn" data-grp="overview">人员总览</button>
+        <span style="flex:1"></span>
+        <button class="btn btn-primary btn-sm" id="btnAddMember">添加</button>
+      </div>
+      <div id="memberBox"><div class="empty">请选择角色</div></div>
+    </div>
+
+    <!-- Tab 2：功能权限 -->
+    <div class="tab-body" id="tab-perms">
+      <div class="perm-tip">勾选菜单即允许该角色访问对应页面；权限点为页面内敏感按钮（蓝色标签），未勾选的权限点对应按钮对该角色隐藏。内置管理员固定拥有全部权限。</div>
+      <div class="perm-tree" id="permTree"><div class="empty">请选择角色</div></div>
+      <div class="perm-actions">
+        <button class="btn btn-primary" id="btnSavePerms">保存功能权限</button>
+        <button class="btn btn-default" id="btnResetPerms">重置加载</button>
+      </div>
+    </div>
+
+    <!-- Tab 3：数据权限 -->
+    <div class="tab-body" id="tab-scope">
+      <div class="perm-tip">按部门设置登录人可见的数据范围；部门规则优先于角色规则，多规则取最受限。无规则默认「全部数据」。保存后即时生效。</div>
+      <div class="sub-title">部门数据范围</div>
+      <div class="scope-toolbar">
+        <input id="deptSearch" placeholder="搜索部门" style="width:200px">
+        <button class="btn btn-primary" id="btnSaveScope">保存数据权限</button>
+      </div>
+      <div id="deptBox"></div>
+      <div class="sub-title">角色数据范围（兼容规则）</div>
+      <div id="roleScopeBox"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 新增/编辑角色弹窗 -->
+<div class="dlg-mask" id="roleDlg">
+  <div class="dlg">
+    <div class="dlg-title" id="roleDlgTitle">新增角色</div>
+    <div class="dlg-body">
+      <div class="form-item"><label>角色编码（创建后不可修改）</label><input id="roleDlgCode" placeholder="如 BSZ（字母/数字/-/_）"></div>
+      <div class="form-item"><label>角色名称</label><input id="roleDlgName" placeholder="如 白沙湖管理站"></div>
+      <div class="form-item"><label>角色描述</label><input id="roleDlgDesc" placeholder="可选"></div>
+      <div class="perm-tip">新角色默认无任何菜单权限、数据范围为「全部数据」，创建后请在「功能权限」中配置。</div>
+    </div>
+    <div class="dlg-actions">
+      <button class="btn btn-default" data-close="roleDlg">取消</button>
+      <button class="btn btn-primary" id="roleDlgOk">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 添加成员弹窗 -->
+<div class="dlg-mask" id="memberDlg">
+  <div class="dlg">
+    <div class="dlg-title" id="memberDlgTitle">添加成员</div>
+    <div class="dlg-body">
+      <input id="candSearch" placeholder="搜索姓名/账号/手机号" style="width:100%;margin-bottom:10px">
+      <div class="cand-list" id="candList"><div class="empty">加载中...</div></div>
+    </div>
+    <div class="dlg-actions">
+      <button class="btn btn-default" data-close="memberDlg">取消</button>
+      <button class="btn btn-primary" id="memberDlgOk">添加所选</button>
+    </div>
+  </div>
+</div>
+
+<!-- 删除确认弹窗 -->
+<div class="dlg-mask" id="confirmDlg">
+  <div class="dlg">
+    <div class="dlg-title">操作确认</div>
+    <div class="dlg-body" id="confirmText"></div>
+    <div class="dlg-actions">
+      <button class="btn btn-default" data-close="confirmDlg">取消</button>
+      <button class="btn btn-danger" id="confirmOk">确认</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<div class="perm-deny" id="denyMask">
+  <div style="font-size:44px">🔒</div>
+  <div style="font-size:15px;color:#595959">无操作权限，仅系统管理员可访问</div>
+  <div style="font-size:13px;color:#8c8c8c">如需开通请联系系统管理员。</div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var S = { roles: [], current: null, tab: 'members', group: 'USER',
+            permTree: null, permState: {}, deptState: {}, roleScopeState: {}, keyword: '' };
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return s == null ? '' : String(s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
+
+  function toast(msg, err) {
+    var t = $('toast');
+    t.textContent = msg;
+    t.className = 'toast show' + (err ? ' err' : '');
+    clearTimeout(t._tm);
+    t._tm = setTimeout(function () { t.className = 'toast' + (err ? ' err' : ''); }, 2400);
+  }
+  function banner(msg, err) {
+    var b = $('banner');
+    if (!msg) { b.style.display = 'none'; return; }
+    b.textContent = msg;
+    b.className = 'banner' + (err ? ' err' : '');
+    b.style.display = 'block';
+  }
+  function confirmBox(text, cb) {
+    $('confirmText').textContent = text;
+    $('confirmDlg').classList.add('show');
+    $('confirmOk').onclick = function () { $('confirmDlg').classList.remove('show'); cb(); };
+  }
+  function api(method, url, body) {
+    var opt = { method: method, credentials: 'include', headers: { Accept: 'application/json' } };
+    if (body !== undefined) {
+      opt.headers['Content-Type'] = 'application/json;charset=UTF-8';
+      opt.body = JSON.stringify(body);
+    }
+    return fetch(url, opt).then(function (res) {
+      return res.json().catch(function () { throw new Error('HTTP ' + res.status); }).then(function (json) {
+        if (!res.ok || (json && json.code && json.code !== 0)) {
+          throw new Error((json && (json.message || json.msg)) || ('HTTP ' + res.status));
+        }
+        return json.data;
+      });
+    });
+  }
+
+  var SCOPE_LABEL = { all: '全部数据', mth: '麻塘湖灌区', hlt: '花凉亭灌区' };
+  function scopeTag(scope) {
+    var s = SCOPE_LABEL[scope] || scope || '全部数据';
+    return '<span class="scope-tag scope-' + esc(scope || 'all') + '">' + esc(s) + '</span>';
+  }
+
+  // ==================== 管理员校验 ====================
+  api('GET', '/auth/current-user').then(function (user) {
+    if (!user || (!user.admin && user.superAdmin !== 'true')) {
+      $('denyMask').style.display = 'flex';
+      throw new Error('deny');
+    }
+    loadRoles();
+    loadScopePage();
+  }).catch(function (e) {
+    if (e.message !== 'deny') { $('denyMask').style.display = 'flex'; }
+  });
+
+  // ==================== 角色列表 ====================
+  function loadRoles() {
+    api('GET', '/role-admin/roles').then(function (list) {
+      S.roles = list || [];
+      renderRoles();
+      if (!S.current && S.roles.length) {
+        selectRole(S.roles[0].roleId);
+      }
+    }).catch(function (e) { toast('加载角色失败: ' + e.message, true); });
+  }
+  function renderRoles() {
+    var kw = ($('roleSearch').value || '').trim().toLowerCase();
+    var html = '';
+    S.roles.forEach(function (r) {
+      if (kw && (r.roleName || '').toLowerCase().indexOf(kw) < 0 && (r.roleCode || '').toLowerCase().indexOf(kw) < 0) return;
+      html += '<div class="role-item' + (S.current === r.roleId ? ' active' : '') + '" data-id="' + esc(r.roleId) + '">' +
+        '<div class="rname">' + esc(r.roleName) + (r.builtIn ? ' <span class="lock">🔒</span>' : '') + '</div>' +
+        '<div class="rmeta"><span>' + esc(r.roleCode) + '</span><span>' + (r.memberCount || 0) + '人</span>' + scopeTag(r.dataScope) + '</div></div>';
+    });
+    $('roleList').innerHTML = html || '<div class="empty">无匹配角色</div>';
+    Array.prototype.forEach.call($('roleList').querySelectorAll('.role-item'), function (el) {
+      el.onclick = function () { selectRole(el.getAttribute('data-id')); };
+    });
+  }
+  function currentRole() {
+    for (var i = 0; i < S.roles.length; i++) if (S.roles[i].roleId === S.current) return S.roles[i];
+    return null;
+  }
+  function selectRole(roleId) {
+    S.current = roleId;
+    var role = currentRole();
+    $('curRoleName').textContent = role ? role.roleName : '—';
+    $('curRoleDesc').textContent = role ? (role.roleCode + (role.description ? ' · ' + role.description : '')) : '';
+    var builtIn = role && role.builtIn;
+    $('curRoleLock').style.display = builtIn ? 'inline' : 'none';
+    $('btnEditRole').disabled = false;
+    $('btnDelRole').disabled = !!builtIn;
+    renderRoles();
+    if (S.tab === 'members') loadMembers();
+    if (S.tab === 'perms') loadPermTree();
+  }
+  $('roleSearch').oninput = renderRoles;
+
+  // ==================== 角色增删改 ====================
+  var roleDlgMode = 'create';
+  $('btnAddRole').onclick = function () {
+    roleDlgMode = 'create';
+    $('roleDlgTitle').textContent = '新增角色';
+    $('roleDlgCode').value = ''; $('roleDlgCode').disabled = false;
+    $('roleDlgName').value = ''; $('roleDlgDesc').value = '';
+    $('roleDlg').classList.add('show');
+  };
+  $('btnEditRole').onclick = function () {
+    var role = currentRole();
+    if (!role) return;
+    roleDlgMode = 'edit';
+    $('roleDlgTitle').textContent = '编辑角色';
+    $('roleDlgCode').value = role.roleCode; $('roleDlgCode').disabled = true;
+    $('roleDlgName').value = role.roleName; $('roleDlgDesc').value = role.description || '';
+    $('roleDlg').classList.add('show');
+  };
+  $('roleDlgOk').onclick = function () {
+    var code = $('roleDlgCode').value.trim(), name = $('roleDlgName').value.trim(), desc = $('roleDlgDesc').value.trim();
+    if (!name) { toast('角色名称不能为空', true); return; }
+    var task = roleDlgMode === 'create'
+      ? api('POST', '/role-admin/roles', { code: code, name: name, description: desc })
+      : api('PUT', '/role-admin/roles/' + S.current, { name: name, description: desc });
+    task.then(function () {
+      $('roleDlg').classList.remove('show');
+      toast('保存成功');
+      if (roleDlgMode === 'edit') { loadRoles(); } else { S.current = null; loadRoles(); }
+    }).catch(function (e) { toast(e.message, true); });
+  };
+  $('btnDelRole').onclick = function () {
+    var role = currentRole();
+    if (!role || role.builtIn) return;
+    confirmBox('确认删除角色「' + role.roleName + '」？\n有成员的角色需先移除全部成员；删除将级联清理该角色的页面权限与数据范围规则。', function () {
+      api('DELETE', '/role-admin/roles/' + role.roleId).then(function () {
+        toast('删除成功');
+        S.current = null;
+        loadRoles();
+      }).catch(function (e) { toast(e.message, true); });
+    });
+  };
+  $('btnDelRole').disabled = true;
+
+  // ==================== Tab 切换 ====================
+  Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (t) {
+    t.onclick = function () {
+      S.tab = t.getAttribute('data-tab');
+      Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (x) { x.classList.toggle('active', x === t); });
+      Array.prototype.forEach.call(document.querySelectorAll('.tab-body'), function (x) {
+        x.classList.toggle('active', x.id === 'tab-' + S.tab);
+      });
+      if (S.tab === 'members') loadMembers();
+      if (S.tab === 'perms') loadPermTree();
+      if (S.tab === 'scope') loadScopePage();
+    };
+  });
+
+  // ==================== 成员 ====================
+  function loadMembers() {
+    if (!S.current) { $('memberBox').innerHTML = '<div class="empty">请选择角色</div>'; return; }
+    if (S.group === 'overview') {
+      api('GET', '/role-admin/roles/' + S.current + '/members?group=overview').then(function (list) {
+        var html = '<table><thead><tr><th>姓名</th><th>账号</th><th>手机号</th><th>来源</th></tr></thead><tbody>';
+        (list || []).forEach(function (m) {
+          html += '<tr><td>' + esc(m.userName) + '</td><td>' + esc(m.loginName) + '</td><td>' + esc(m.mobile || '—') + '</td><td>' + esc(m.source || '') + '</td></tr>';
+        });
+        html += '</tbody></table>';
+        $('memberBox').innerHTML = list && list.length ? html : '<div class="empty">暂无生效成员</div>';
+      }).catch(function (e) { toast(e.message, true); });
+      return;
+    }
+    api('GET', '/role-admin/roles/' + S.current + '/members?group=' + S.group).then(function (list) {
+      var html;
+      if (S.group === 'ORG') {
+        html = '<table><thead><tr><th>部门</th><th>编码</th><th>人数</th><th>操作</th></tr></thead><tbody>';
+        (list || []).forEach(function (m) {
+          html += '<tr><td>' + esc(m.orgName) + '</td><td>' + esc(m.orgCode) + '</td><td>' + (m.userCount || 0) + '</td>' +
+            '<td><button class="act-btn danger" data-rel="' + esc(m.relId) + '">移除</button></td></tr>';
+        });
+        html += '</tbody></table>';
+      } else {
+        html = '<table><thead><tr><th>姓名</th><th>账号</th><th>手机号</th><th>部门</th><th>操作</th></tr></thead><tbody>';
+        (list || []).forEach(function (m) {
+          html += '<tr><td>' + esc(m.userName) + '</td><td>' + esc(m.loginName) + '</td><td>' + esc(m.mobile || '—') + '</td><td>' + esc(m.orgNames || '—') + '</td>' +
+            '<td><button class="act-btn danger" data-rel="' + esc(m.relId) + '">移除</button></td></tr>';
+        });
+        html += '</tbody></table>';
+      }
+      $('memberBox').innerHTML = list && list.length ? html : '<div class="empty">暂无成员</div>';
+      Array.prototype.forEach.call($('memberBox').querySelectorAll('.act-btn'), function (el) {
+        el.onclick = function () {
+          var relId = el.getAttribute('data-rel');
+          confirmBox('确认将该成员从当前角色移除？', function () {
+            api('DELETE', '/role-admin/roles/' + S.current + '/members?group=' + S.group + '&relId=' + encodeURIComponent(relId))
+              .then(function () { toast('已移除'); loadMembers(); loadRoles(); })
+              .catch(function (e) { toast(e.message, true); });
+          });
+        };
+      });
+    }).catch(function (e) { toast(e.message, true); });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.grp-btn'), function (b) {
+    b.onclick = function () {
+      S.group = b.getAttribute('data-grp');
+      Array.prototype.forEach.call(document.querySelectorAll('.grp-btn'), function (x) { x.classList.toggle('active', x === b); });
+      loadMembers();
+    };
+  });
+  // 添加成员
+  $('btnAddMember').onclick = function () {
+    if (!S.current) { toast('请先选择角色', true); return; }
+    if (S.group === 'overview') { toast('请切换到 人员/部门/黑名单 分组后添加', true); return; }
+    $('memberDlgTitle').textContent = S.group === 'ORG' ? '添加部门' : (S.group === 'BLACK_LIST' ? '添加黑名单' : '添加人员');
+    $('candSearch').value = '';
+    loadCandidates('');
+    $('memberDlg').classList.add('show');
+  };
+  var candSel = {};
+  function loadCandidates(kw) {
+    api('GET', '/role-admin/roles/' + S.current + '/candidates?group=' + S.group + '&keyword=' + encodeURIComponent(kw)).then(function (list) {
+      candSel = {};
+      var html = '';
+      (list || []).forEach(function (c) {
+        var id = S.group === 'ORG' ? c.orgId : c.userId;
+        var name = S.group === 'ORG' ? (c.orgName + (c.orgCode ? '（' + c.orgCode + '）' : '')) : (c.userName + (c.orgName ? ' / ' + c.orgName : '') + (c.mobile ? ' / ' + c.mobile : ''));
+        html += '<label class="cand-item"><input type="checkbox" data-id="' + esc(id) + '"> <span>' + esc(name) + '</span></label>';
+      });
+      $('candList').innerHTML = html || '<div class="empty">无候选（可能均已添加）</div>';
+      Array.prototype.forEach.call($('candList').querySelectorAll('input[type=checkbox]'), function (el) {
+        el.onchange = function () {
+          var id = el.getAttribute('data-id');
+          if (el.checked) candSel[id] = true; else delete candSel[id];
+        };
+      });
+    }).catch(function (e) { toast(e.message, true); });
+  }
+  $('candSearch').oninput = debounce(function () { loadCandidates($('candSearch').value.trim()); }, 300);
+  $('memberDlgOk').onclick = function () {
+    var ids = Object.keys(candSel);
+    if (!ids.length) { toast('请先勾选成员', true); return; }
+    api('POST', '/role-admin/roles/' + S.current + '/members', { group: S.group, ids: ids }).then(function () {
+      $('memberDlg').classList.remove('show');
+      toast('添加成功');
+      loadMembers();
+      loadRoles();
+    }).catch(function (e) { toast(e.message, true); });
+  };
+
+  // ==================== 功能权限 ====================
+  function loadPermTree() {
+    if (!S.current) { $('permTree').innerHTML = '<div class="empty">请选择角色</div>'; return; }
+    api('GET', '/role-admin/perm-tree?roleId=' + encodeURIComponent(S.current)).then(function (data) {
+      S.permTree = (data && data.menus) || [];
+      collectPermState(S.permTree);
+      renderPermTree();
+    }).catch(function (e) { toast(e.message, true); });
+  }
+  function collectPermState(menus) {
+    (menus || []).forEach(function (n) {
+      S.permState[n.menuId] = { allow: !!n.allow, points: {} };
+      (n.points || []).forEach(function (p) { S.permState[n.menuId].points[p.code] = !!p.granted; });
+      collectPermState(n.children || []);
+    });
+  }
+  function renderPermTree() {
+    $('permTree').innerHTML = renderPermNodes(S.permTree, true);
+    bindPermTree();
+  }
+  function renderPermNodes(menus, isRoot) {
+    var html = '';
+    (menus || []).forEach(function (n) {
+      var st = S.permState[n.menuId] || { allow: false, points: {} };
+      var leaf = !(n.children && n.children.length);
+      var pointsHtml = '';
+      (n.points || []).forEach(function (p) {
+        pointsHtml += '<span class="perm-point"><label><input type="checkbox" data-point="' + esc(p.code) + '" data-menu="' + esc(n.menuId) + '"' +
+          (st.points[p.code] ? ' checked' : '') + '>' + esc(p.name) + '</label><span class="sensitive-tag">敏感权限</span></span>';
+      });
+      html += '<div class="prow">' +
+        '<span class="caret' + (leaf ? ' leaf' : '') + '" data-toggle="' + (leaf ? '' : n.menuId) + '">' + (leaf ? '└' : '▾') + '</span>' +
+        '<input type="checkbox" data-allow="' + esc(n.menuId) + '"' + (st.allow ? ' checked' : '') + '>' +
+        '<span class="pname">' + esc(n.name) + (n.url ? ' <span style="color:#cbd5e1;font-size:11px">' + esc(n.url) + '</span>' : '') + '</span>' + pointsHtml + '</div>';
+      if (!leaf) {
+        html += '<div class="pchildren" data-children="' + esc(n.menuId) + '">' + renderPermNodes(n.children, false) + '</div>';
+      }
+    });
+    return html;
+  }
+  function bindPermTree() {
+    Array.prototype.forEach.call($('permTree').querySelectorAll('input[data-allow]'), function (el) {
+      el.onchange = function () {
+        var menuId = el.getAttribute('data-allow');
+        if (S.permState[menuId]) S.permState[menuId].allow = el.checked;
+      };
+    });
+    Array.prototype.forEach.call($('permTree').querySelectorAll('input[data-point]'), function (el) {
+      el.onchange = function () {
+        var menuId = el.getAttribute('data-menu');
+        var code = el.getAttribute('data-point');
+        if (S.permState[menuId]) S.permState[menuId].points[code] = el.checked;
+        // 勾选权限点时自动允许所在页面
+        if (el.checked && S.permState[menuId] && !S.permState[menuId].allow) {
+          S.permState[menuId].allow = true;
+          var allowBox = $('permTree').querySelector('input[data-allow="' + menuId + '"]');
+          if (allowBox) allowBox.checked = true;
+        }
+      };
+    });
+    Array.prototype.forEach.call($('permTree').querySelectorAll('.caret[data-toggle]'), function (el) {
+      var menuId = el.getAttribute('data-toggle');
+      if (!menuId) return;
+      el.onclick = function () {
+        var box = $('permTree').querySelector('[data-children="' + menuId + '"]');
+        if (box) box.style.display = box.style.display === 'none' ? '' : 'none';
+        el.textContent = box && box.style.display === 'none' ? '▸' : '▾';
+      };
+    });
+  }
+  $('btnSavePerms').onclick = function () {
+    if (!S.current) { toast('请先选择角色', true); return; }
+    var role = currentRole();
+    if (role && role.builtIn) { toast('内置管理员固定拥有全部权限，无需保存', true); return; }
+    var items = [];
+    Object.keys(S.permState).forEach(function (menuId) {
+      var st = S.permState[menuId];
+      var points = [];
+      Object.keys(st.points).forEach(function (code) { if (st.points[code]) points.push(code); });
+      items.push({ menuId: menuId, allow: st.allow, pointCodes: points });
+    });
+    api('POST', '/role-admin/roles/' + S.current + '/permissions', items).then(function (data) {
+      toast('保存成功，变更 ' + (data && data.changed || 0) + ' 个页面（用户刷新页面后生效）');
+      loadPermTree();
+    }).catch(function (e) { toast(e.message, true); });
+  };
+  $('btnResetPerms').onclick = loadPermTree;
+
+  // ==================== 数据权限 ====================
+  function loadScopePage() {
+    api('GET', '/role-admin/data-scope').then(function (data) {
+      S.deptState = {};
+      (data.depts || []).forEach(function (d) { S.deptState[d.orgCode] = { orgId: d.orgId, orgName: d.orgName, scope: d.scope || 'all' }; });
+      S.roleScopeState = {};
+      (data.roles || []).forEach(function (r) { S.roleScopeState[r.roleCode] = { roleId: r.roleId, roleName: r.roleName, scope: r.scope || 'all' }; });
+      renderDeptTable('');
+      renderRoleScope();
+    }).catch(function (e) { toast('加载数据权限失败: ' + e.message, true); });
+  }
+  function scopeSelect(prefix, code, value) {
+    var html = '<select data-scope-for="' + prefix + ':' + esc(code) + '">';
+    ['all', 'mth', 'hlt'].forEach(function (s) {
+      html += '<option value="' + s + '"' + (value === s ? ' selected' : '') + '>' + SCOPE_LABEL[s] + '</option>';
+    });
+    return html + '</select>';
+  }
+  function renderDeptTable(kw) {
+    kw = (kw || '').trim().toLowerCase();
+    var rows = Object.keys(S.deptState).map(function (code) { return S.deptState[code]; })
+      .filter(function (d) { return !kw || d.orgName.toLowerCase().indexOf(kw) >= 0 || code.toLowerCase().indexOf(kw) >= 0; });
+    var html = '<table class="scope-table"><thead><tr><th>部门</th><th>编码</th><th>人数</th><th>数据范围</th></tr></thead><tbody>';
+    Object.keys(S.deptState).forEach(function (code) {
+      var d = S.deptState[code];
+      if (kw && d.orgName.toLowerCase().indexOf(kw) < 0 && code.toLowerCase().indexOf(kw) < 0) return;
+      html += '<tr><td>' + esc(d.orgName) + '</td><td>' + esc(code) + '</td><td>—</td>' +
+        '<td>' + scopeSelect('ORG', code, d.scope) + '</td></tr>';
+    });
+    html += '</tbody></table>';
+    $('deptBox').innerHTML = Object.keys(S.deptState).length ? html : '<div class="empty">暂无部门</div>';
+    bindScopeSelects('ORG', S.deptState);
+  }
+  function renderRoleScope() {
+    var html = '<table class="scope-table"><thead><tr><th>角色</th><th>编码</th><th>数据范围</th></tr></thead><tbody>';
+    Object.keys(S.roleScopeState).forEach(function (code) {
+      var r = S.roleScopeState[code];
+      html += '<tr><td>' + esc(r.roleName) + '</td><td>' + esc(code) + '</td>' +
+        '<td>' + scopeSelect('ROLE', code, r.scope) + '</td></tr>';
+    });
+    html += '</tbody></table>';
+    $('roleScopeBox').innerHTML = html;
+    bindScopeSelects('ROLE', S.roleScopeState);
+  }
+  function bindScopeSelects(prefix, state) {
+    Array.prototype.forEach.call(document.querySelectorAll('select[data-scope-for]'), function (el) {
+      var key = el.getAttribute('data-scope-for');
+      if (key.indexOf(prefix + ':') !== 0) return;
+      var code = key.split(':')[1];
+      el.onchange = function () { if (state[code]) state[code].scope = el.value; };
+    });
+  }
+  $('deptSearch').oninput = debounce(function () { renderDeptTable($('deptSearch').value); }, 200);
+  $('btnSaveScope').onclick = function () {
+    var items = [];
+    Object.keys(S.deptState).forEach(function (code) {
+      var d = S.deptState[code];
+      items.push({ subjectType: 'ORG', subjectId: d.orgId, subjectCode: code, scope: d.scope, enabled: true });
+    });
+    Object.keys(S.roleScopeState).forEach(function (code) {
+      var r = S.roleScopeState[code];
+      items.push({ subjectType: 'ROLE', subjectId: r.roleId, subjectCode: code, scope: r.scope, enabled: true });
+    });
+    api('POST', '/role-admin/data-scope', items).then(function (data) {
+      toast('保存成功，变更 ' + (data && data.changed || 0) + ' 条规则（即时生效）');
+    }).catch(function (e) { toast(e.message, true); });
+  };
+
+  // ==================== 弹窗关闭 / 工具 ====================
+  Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function (b) {
+    b.onclick = function () { $(b.getAttribute('data-close')).classList.remove('show'); };
+  });
+  function debounce(fn, ms) {
+    var tm = null;
+    return function () {
+      clearTimeout(tm);
+      tm = setTimeout(fn, ms);
+    };
+  }
+})();
+</script>
+</body>
+</html>

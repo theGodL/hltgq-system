@@ -102,7 +102,9 @@
         { "tableName": "t_apaas_auth_data", "formName": "数据权限", "trackDelete": true, "corpFilter": "hltgq" },
         { "tableName": "t_apaas_sys_corp_setting", "formName": "组织管理", "trackDelete": false, "corpFilter": "hltgq" },
         { "tableName": "t_apaas_sys_corp_setting_rel", "formName": "组织管理设置关系", "trackDelete": false, "corpFilter": "hltgq" },
-        { "tableName": "t_apaas_sys_menu", "formName": "菜单管理", "trackDelete": true, "corpFilter": "hltgq" }
+        { "tableName": "t_apaas_sys_menu", "formName": "菜单管理", "trackDelete": true, "corpFilter": "hltgq" },
+        { "tableName": "t_auto_hltgq_perm_point", "formName": "按钮权限点定义", "trackDelete": true, "corpFilter": "hltgq" },
+        { "tableName": "t_auto_hltgq_data_scope_rule", "formName": "数据范围规则", "trackDelete": true, "corpFilter": "hltgq" }
       ]
     }
   ]

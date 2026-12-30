@@ -1,0 +1,221 @@
+package com.qgyun.hltgq.hltgqsystem.perm;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.qgyun.hltgq.hltgqsystem.mapper.UserScopeMapper;
+import com.qgyun.hltgq.hltgqsystem.perm.entity.DataScopeRule;
+import com.qgyun.hltgq.hltgqsystem.perm.mapper.DataScopeRuleMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+
+import java.time.Duration;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * 数据范围规则服务：按部门 / 角色规则判定登录人数据范围（all / mth / hlt）。
+ * <p>判定优先级：
+ * <ol>
+ *   <li>规则表有启用规则：部门规则优先于角色规则，同类多规则取最受限（mth &gt; hlt &gt; all）；</li>
+ *   <li>规则表无启用规则 / 表不可用：回退旧硬编码判定（部门 mthsksnglzx / 角色 MTH → mth），
+ *       保证规则被误清空或建表前服务仍保持既有行为（回滚安全兜底）。</li>
+ * </ol>
+ * <p>缓存：Redis 版本号模式（qx.auth.scope.version），规则保存后 INCR 全集群即时失效；TTL 5 分钟。
+ */
+@Service
+public class ScopeRuleService {
+
+    private static final Logger log = LoggerFactory.getLogger(ScopeRuleService.class);
+
+    /** 数据范围：全部数据（不限制） */
+    public static final String SCOPE_ALL = "all";
+
+    /** 数据范围：麻塘湖灌区 */
+    public static final String SCOPE_MTH = "mth";
+
+    /** 数据范围：花凉亭灌区 */
+    public static final String SCOPE_HLT = "hlt";
+
+    /** 规则缓存版本号 key（规则保存后 INCR） */
+    public static final String SCOPE_VERSION_KEY = "qx.auth.scope.version";
+
+    /** 受限程度排序：越靠前越受限（多规则合并取最靠前） */
+    private static final List<String> RESTRICT_ORDER = Arrays.asList(SCOPE_MTH, SCOPE_HLT, SCOPE_ALL);
+
+    private static final Duration CACHE_TTL = Duration.ofMinutes(5);
+
+    /** 命中即限定麻塘湖数据范围的部门编码（回退逻辑用，逗号分隔） */
+    @Value("${auth.data-scope.mth-dept-code:mthsksnglzx}")
+    private String mthDeptCode;
+
+    /** 命中即限定麻塘湖数据范围的角色编码（回退逻辑用，逗号分隔） */
+    @Value("${auth.data-scope.mth-role-code:MTH}")
+    private String mthRoleCode;
+
+    @Autowired
+    private StringRedisTemplate redisTemplate;
+
+    @Autowired
+    private DataScopeRuleMapper dataScopeRuleMapper;
+
+    @Autowired
+    private UserScopeMapper userScopeMapper;
+
+    /**
+     * 解析登录人数据范围：命中受限规则返回 mth / hlt，未命中或不限制返回 null。
+     */
+    public String resolveScope(String userId) {
+        if (!StringUtils.hasText(userId)) {
+            return null;
+        }
+        String ver = currentVersion();
+        String key = "qx.auth.scope:" + ver + ":" + userId;
+        try {
+            String cached = redisTemplate.opsForValue().get(key);
+            if (cached != null) {
+                return "none".equals(cached) ? null : cached;
+            }
+        } catch (Exception e) {
+            log.warn("数据范围缓存读取失败 userId={}：{}", userId, e.getMessage());
+        }
+        String scope = doResolve(userId);
+        try {
+            redisTemplate.opsForValue().set(key, scope == null ? "none" : scope, CACHE_TTL);
+        } catch (Exception ignore) {
+            // 缓存写失败不影响判定
+        }
+        log.info("数据范围判定 userId={}, dataScope={}", userId, scope);
+        return scope;
+    }
+
+    /** 规则保存后调用：版本号 INCR，全集群即时生效 */
+    public void bumpScopeVersion() {
+        try {
+            redisTemplate.opsForValue().increment(SCOPE_VERSION_KEY);
+        } catch (Exception e) {
+            log.warn("数据范围版本号刷新失败：{}", e.getMessage());
+        }
+    }
+
+    // ==================== 内部实现 ====================
+
+    private String doResolve(String userId) {
+        List<DataScopeRule> rules = loadEnabledRules();
+        if (rules == null || rules.isEmpty()) {
+            // 规则表未建 / 全部停用：回退旧硬编码判定（保持既有行为，回滚安全）
+            return legacyResolve(userId);
+        }
+        try {
+            List<String> deptCodes = userScopeMapper.selectDeptCodesByUserId(userId);
+            String byDept = matchRules(rules, "ORG", deptCodes);
+            if (byDept != null) {
+                return byDept;
+            }
+            List<String> roleCodes = userScopeMapper.selectRoleCodesByUserId(userId);
+            return matchRules(rules, "ROLE", roleCodes);
+        } catch (Exception e) {
+            log.warn("数据范围规则判定失败 userId={}，回退旧逻辑：{}", userId, e.getMessage());
+            return legacyResolve(userId);
+        }
+    }
+
+    /** 启用规则列表；查询异常返回 null（触发回退），无规则返回空列表 */
+    private List<DataScopeRule> loadEnabledRules() {
+        try {
+            LambdaQueryWrapper<DataScopeRule> wrapper = new LambdaQueryWrapper<>();
+            wrapper.eq(DataScopeRule::getCorpCode, "hltgq").eq(DataScopeRule::getEnabled, 1);
+            return dataScopeRuleMapper.selectList(wrapper);
+        } catch (Exception e) {
+            log.warn("数据范围规则表不可用（是否未执行 role_admin_schema.sql？），回退旧硬编码判定: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * 规则匹配：任一编码命中启用规则即返回范围；同类多条命中取最受限（mth > hlt > all）。
+     */
+    private String matchRules(List<DataScopeRule> rules, String subjectType, List<String> codes) {
+        if (codes == null || codes.isEmpty()) {
+            return null;
+        }
+        Set<String> codeSet = new HashSet<>();
+        for (String c : codes) {
+            if (StringUtils.hasText(c)) {
+                codeSet.add(c.trim());
+            }
+        }
+        String best = null;
+        int bestRank = Integer.MAX_VALUE;
+        for (DataScopeRule rule : rules) {
+            if (rule == null || !subjectType.equals(rule.getSubjectType())) {
+                continue;
+            }
+            if (!codeSet.contains(rule.getSubjectCode())) {
+                continue;
+            }
+            String scope = rule.getScopeCode();
+            if (scope == null) {
+                continue;
+            }
+            int rank = RESTRICT_ORDER.indexOf(scope);
+            if (rank < 0 || rank >= bestRank) {
+                continue;
+            }
+            best = scope;
+            bestRank = rank;
+        }
+        return SCOPE_ALL.equals(best) ? null : best;
+    }
+
+    /** 旧硬编码判定（部门 mthsksnglzx / 角色 MTH → mth），作为回退兜底保留 */
+    private String legacyResolve(String userId) {
+        try {
+            List<String> deptCodes = userScopeMapper.selectDeptCodesByUserId(userId);
+            if (containsCode(deptCodes, mthDeptCode)) {
+                return SCOPE_MTH;
+            }
+            List<String> roleCodes = userScopeMapper.selectRoleCodesByUserId(userId);
+            if (containsCode(roleCodes, mthRoleCode)) {
+                return SCOPE_MTH;
+            }
+        } catch (Exception e) {
+            log.warn("数据范围判定失败 userId={}，按未限定处理：{}", userId, e.getMessage());
+        }
+        return null;
+    }
+
+    private boolean containsCode(List<String> codes, String configured) {
+        if (codes == null || codes.isEmpty() || !StringUtils.hasText(configured)) {
+            return false;
+        }
+        Set<String> targets = new LinkedHashSet<>();
+        for (String part : configured.split(",")) {
+            String v = part.trim();
+            if (!v.isEmpty()) {
+                targets.add(v);
+            }
+        }
+        for (String code : codes) {
+            if (code != null && targets.contains(code.trim())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private String currentVersion() {
+        try {
+            String ver = redisTemplate.opsForValue().get(SCOPE_VERSION_KEY);
+            return ver == null ? "0" : ver;
+        } catch (Exception e) {
+            return "0";
+        }
+    }
+}

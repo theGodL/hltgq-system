@@ -1,0 +1,129 @@
+-- =====================================================================================
+-- 统一权限管理：按钮权限点表 + 部门/角色数据范围规则表 + 权限管理菜单注入
+-- 数据库：KingbaseES V8R6（schema: qixiao-apaas）
+-- 幂等：全部语句可重复执行
+-- 上线时序：
+--   第 1 段（建表 + 预置数据）：部署前执行，不影响存量行为；
+--   第 2 段（菜单切换）：确认新页面验证通过后执行（隐藏旧「角色管理/角色分配」）。
+-- =====================================================================================
+
+-- ------------------------------------------------------------------
+-- 第 1 段（部署前执行）
+-- ------------------------------------------------------------------
+
+-- 1.1 按钮权限点定义表（权限点 = 手写页面敏感按钮的统一编码，格式 模块:动作）
+CREATE TABLE IF NOT EXISTS "qixiao-apaas"."t_auto_hltgq_perm_point" (
+    "id"         varchar(32)  PRIMARY KEY,
+    "corp_code"  varchar(64)  NOT NULL DEFAULT 'hltgq',
+    "point_code" varchar(64)  NOT NULL,
+    "name"       varchar(128) NOT NULL,
+    "page_url"   varchar(255),
+    "remark"     varchar(255),
+    "enabled"    smallint     NOT NULL DEFAULT 1,
+    "sort_no"    integer,
+    "created_at" timestamp with time zone DEFAULT now(),
+    "created_by" varchar(64),
+    "updated_at" timestamp with time zone DEFAULT now(),
+    "updated_by" varchar(64)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "uk_hltgq_perm_point_code"
+    ON "qixiao-apaas"."t_auto_hltgq_perm_point" ("corp_code", "point_code");
+
+-- 1.2 权限点初始化（未标注 data-perm / @RequirePerm 前仅登记，不产生实际控制）
+INSERT INTO "qixiao-apaas"."t_auto_hltgq_perm_point"
+    ("id", "corp_code", "point_code", "name", "page_url", "sort_no", "created_by")
+VALUES
+    ('pp_rain_adjust',       'hltgq', 'rain:adjust',         '雨量数据修正',   '/hltgq-site/rain-data-manage.html',        10, 'admin'),
+    ('pp_rain_delete',       'hltgq', 'rain:delete',         '雨量数据删除',   '/hltgq-site/rain-data-manage.html',        11, 'admin'),
+    ('pp_rain_import',       'hltgq', 'rain:import',         '雨量数据导入',   '/hltgq-site/rain-data-manage.html',        12, 'admin'),
+    ('pp_threshold_edit',    'hltgq', 'threshold:edit',      '阈值新增编辑',   '/hltgq-site/threshold-setting.html',       20, 'admin'),
+    ('pp_threshold_delete',  'hltgq', 'threshold:delete',    '阈值删除',       '/hltgq-site/threshold-setting.html',       21, 'admin'),
+    ('pp_gate_control',      'hltgq', 'gate:control',        '闸门远程控制',   '/hltgq-site/gate-monitor-page.html',       30, 'admin'),
+    ('pp_waterplan_publish', 'hltgq', 'waterplan:publish',   '用水计划下达',   '/hltgq-site/water-plan-list.html',         40, 'admin'),
+    ('pp_allocation_issue',  'hltgq', 'allocation:issue',    '配水指令下发',   '/hltgq-site/water-allocation-decision.html', 41, 'admin'),
+    ('pp_workorder_dispatch','hltgq', 'workorder:dispatch',  '工单派发',       '/hltgq-site/work-order-list.html',         50, 'admin'),
+    ('pp_workorder_delete',  'hltgq', 'workorder:delete',    '工单删除',       '/hltgq-site/work-order-list.html',         51, 'admin'),
+    ('pp_patrol_plan_edit',  'hltgq', 'patrol:plan-edit',    '巡检计划编辑',   '/hltgq-site/patrol-plan-list.html',        60, 'admin'),
+    ('pp_patrol_plan_delete','hltgq', 'patrol:plan-delete',  '巡检计划删除',   '/hltgq-site/patrol-plan-list.html',        61, 'admin'),
+    ('pp_patrol_issue_handle','hltgq','patrol:issue-handle', '巡检问题处理',   '/hltgq-site/patrol-issue-list.html',       62, 'admin'),
+    ('pp_inventory_inbound', 'hltgq', 'inventory:inbound',   '物资入库',       '/hltgq-site/inventory-material.html',      70, 'admin'),
+    ('pp_inventory_outbound','hltgq', 'inventory:outbound',  '物资出库',       '/hltgq-site/inventory-material.html',      71, 'admin'),
+    ('pp_inventory_audit',   'hltgq', 'inventory:audit',     '出入库单审核',   '/hltgq-site/inventory-order-list.html',    72, 'admin'),
+    ('pp_duty_edit',         'hltgq', 'duty:edit',           '排班编辑',       '/hltgq-site/duty-management.html',         80, 'admin'),
+    ('pp_duty_handover',     'hltgq', 'duty:handover',       '交接班确认',     '/hltgq-site/duty-handover.html',           81, 'admin'),
+    ('pp_msg_rule_edit',     'hltgq', 'msg:rule-edit',       '消息规则编辑',   '/hltgq-site/message-rule-setting.html',    90, 'admin'),
+    ('pp_wres_config_edit',  'hltgq', 'wres:config-edit',    '水资源配置编辑', '/hltgq-site/water-resource-config.html',   91, 'admin'),
+    ('pp_canal_sort_edit',   'hltgq', 'canal:sort-edit',     '渠系站点排序',   '/hltgq-site/canal-sort.html',              92, 'admin'),
+    ('pp_station_import',    'hltgq', 'station:import',      '站点导入',       '/hltgq-site/station-manage-import.html',   93, 'admin'),
+    ('pp_menu_admin',        'hltgq', 'menu:admin',          '菜单管理操作',   '/hltgq-system/menu-admin.html',            99, 'admin')
+ON CONFLICT ("corp_code", "point_code") DO NOTHING;
+
+-- 1.3 部门 / 角色数据范围规则表（平台无数据范围概念，自建；匹配按 subject_code）
+CREATE TABLE IF NOT EXISTS "qixiao-apaas"."t_auto_hltgq_data_scope_rule" (
+    "id"           varchar(32) PRIMARY KEY,
+    "corp_code"    varchar(64) NOT NULL DEFAULT 'hltgq',
+    "subject_type" varchar(16) NOT NULL,              -- ORG=部门 / ROLE=角色
+    "subject_id"   varchar(64),                       -- 部门 / 角色 id（展示冗余）
+    "subject_code" varchar(64) NOT NULL,              -- 部门编码 / 角色编码（匹配键）
+    "scope_code"   varchar(16) NOT NULL,              -- all=全部 / mth=麻塘湖 / hlt=花凉亭
+    "enabled"      smallint     NOT NULL DEFAULT 1,
+    "remark"       varchar(255),
+    "created_at"   timestamp with time zone DEFAULT now(),
+    "created_by"   varchar(64),
+    "updated_at"   timestamp with time zone DEFAULT now(),
+    "updated_by"   varchar(64),
+    CONSTRAINT "uk_hltgq_scope_rule" UNIQUE ("corp_code", "subject_type", "subject_code")
+);
+
+-- 1.4 预置规则：兼容现有 MTH 部门 / 角色判定（部门规则优先于角色规则，多规则取最受限）
+INSERT INTO "qixiao-apaas"."t_auto_hltgq_data_scope_rule"
+    ("id", "corp_code", "subject_type", "subject_id", "subject_code", "scope_code", "enabled", "remark", "created_by")
+VALUES
+    ('dsr_org_mth', 'hltgq', 'ORG',  'K0JinBouPL3nOSjX250', 'mthsksnglzx', 'mth', 1, '麻塘湖水库枢纽管理中心（部门，兼容原硬编码）', 'admin'),
+    ('dsr_role_mth','hltgq', 'ROLE', 'xbWCQIpPgF5yFMD9vm3', 'MTH',         'mth', 1, '麻塘湖业主（角色，兼容原硬编码）',             'admin')
+ON CONFLICT ("corp_code", "subject_type", "subject_code") DO NOTHING;
+
+-- ------------------------------------------------------------------
+-- 第 2 段（新页面验证通过后执行：菜单切换）
+-- ------------------------------------------------------------------
+
+-- 2.1 注入「权限管理」菜单（平台菜单库直接插入，与手写页面 url 型菜单同构；
+--     主题按 id 反查平台配置后经 $q.openLink 打开，主题插件零改动）
+INSERT INTO "qixiao-apaas"."t_apaas_sys_menu"
+    ("id", "corp_code", "name", "type", "icon", "app_id", "config_json",
+     "app_parent", "menu_parent", "source_id", "show_order", "category", "use_status", "created_by")
+SELECT
+    'HltgqRolePermMenu001', 'hltgq', '权限管理', '#LINK#',
+    '{"code":"team","lib":"图标库","type":"system","isSystem":true,"groupName":"操作","bgColor":"var(--colorPrimaryBg)","name":"team","iconColor":"var(--colorPrimary)"}',
+    'nBmvmHzKGW0auoPLc05',
+    '{"name":"权限管理","linkType":"url","url":"/hltgq-system/role-permission.html","openType":"page"}',
+    'yUVHRKUpW201sOjSYOy', 'yUVHRKUpW201sOjSYOy', 'HltgqRolePermMenu001',
+    6, '#SYSTEM#', '#ENABLED#', 'admin'
+WHERE NOT EXISTS (
+    SELECT 1 FROM "qixiao-apaas"."t_apaas_sys_menu"
+    WHERE "corp_code" = 'hltgq' AND "id" = 'HltgqRolePermMenu001'
+);
+
+-- 2.2 隐藏旧「角色管理」「角色分配」入口（旁路配置显隐，可随时改回 visible=1 回滚）
+INSERT INTO "qixiao-apaas"."t_auto_hltgq_menu_config"
+    ("id", "corp_code", "menu_id", "visible", "created_at", "updated_at", "updated_by")
+SELECT 'mc_hide_role_mgmt_001', 'hltgq', 'Hhbc14qISkBoxiBYSYp', 0, now(), now(), 'admin'
+WHERE NOT EXISTS (
+    SELECT 1 FROM "qixiao-apaas"."t_auto_hltgq_menu_config"
+    WHERE "corp_code" = 'hltgq' AND "menu_id" = 'Hhbc14qISkBoxiBYSYp'
+);
+INSERT INTO "qixiao-apaas"."t_auto_hltgq_menu_config"
+    ("id", "corp_code", "menu_id", "visible", "created_at", "updated_at", "updated_by")
+SELECT 'mc_hide_role_assign_01', 'hltgq', 'Zm2bI895u9JkvG3HhiR', 0, now(), now(), 'admin'
+WHERE NOT EXISTS (
+    SELECT 1 FROM "qixiao-apaas"."t_auto_hltgq_menu_config"
+    WHERE "corp_code" = 'hltgq' AND "menu_id" = 'Zm2bI895u9JkvG3HhiR'
+);
+UPDATE "qixiao-apaas"."t_auto_hltgq_menu_config"
+SET "visible" = 0, "updated_by" = 'admin', "updated_at" = now()
+WHERE "corp_code" = 'hltgq' AND "menu_id" IN ('Hhbc14qISkBoxiBYSYp', 'Zm2bI895u9JkvG3HhiR');
+
+-- 2.3 回滚脚本（如需恢复旧入口）：
+-- UPDATE "qixiao-apaas"."t_auto_hltgq_menu_config" SET "visible"=1, "updated_by"='admin', "updated_at"=now()
+--   WHERE "corp_code"='hltgq' AND "menu_id" IN ('Hhbc14qISkBoxiBYSYp','Zm2bI895u9JkvG3HhiR');
+-- DELETE FROM "qixiao-apaas"."t_apaas_sys_menu" WHERE "corp_code"='hltgq' AND "id"='HltgqRolePermMenu001';
