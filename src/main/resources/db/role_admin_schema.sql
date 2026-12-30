@@ -90,14 +90,19 @@ ON CONFLICT ("corp_code", "subject_type", "subject_code") DO NOTHING;
 --     · MTH 保持既有 10 条受限授权（灌区一张图 + 实时监测 9 页），不在此补全；
 --     · 内置管理员（hltgq_default_admin / administra）豁免过滤，无需授权记录；
 --     · 幂等：按 (role_id, page_id) 已存在 allow=true 记录则跳过。
+--     ⚠️ KingbaseES V8R6 兼容性（实测 2026-12-30）：
+--     · 本库 md5() 为恒定值函数（不同输入同哈希），不可用于生成 id → 用 sys_guid()；
+--     · JSON 风格字符串字面量经 || 拼接会被错误求值（存出 "true"/"false"）→ 用 concat()；
+--     · t_apaas_auth_page 的 created_at/created_by/updated_at/updated_by 均 NOT NULL → 必须显式赋值。
+--     · 已于 2026-12-30 在生产库执行并验证：default1 等 7 角色各 81 叶子、MTH 保持 10 条。
 INSERT INTO "qixiao-apaas"."t_apaas_auth_page"
-    ("id", "corp_code", "config_json", "_source", "page_id", "role_id", "created_at", "created_by")
+    ("id", "corp_code", "config_json", "_source", "page_id", "role_id", "created_at", "created_by", "updated_at", "updated_by")
 SELECT
-    substr(md5(random()::text || clock_timestamp()::text || r."id" || m."id"), 1, 21),
+    substr(lower(sys_guid()), 1, 21),
     'hltgq',
-    '{"allow":true,"role":"' || r."id" || '","page":"' || m."id" || '"}',
+    concat('{"allow":true,"role":"', r."id", '","page":"', m."id", '"}'),
     'AsLaLUASp3yH2sp35Bj',
-    m."id", r."id", now(), 'admin'
+    m."id", r."id", now(), 'admin', now(), 'admin'
 FROM "qixiao-apaas"."t_apaas_auth_role" r
 CROSS JOIN "qixiao-apaas"."t_apaas_sys_menu" m
 WHERE r."corp_code" = 'hltgq'
@@ -136,16 +141,17 @@ WHERE NOT EXISTS (
 );
 
 -- 2.2 隐藏旧「角色管理」「角色分配」入口（旁路配置显隐，可随时改回 visible=1 回滚）
+--     ⚠️ KingbaseES V8R6 的 md5() 为恒定值函数，id 生成用 sys_guid()（已实测可用）。
 INSERT INTO "qixiao-apaas"."t_auto_hltgq_menu_config"
     ("id", "corp_code", "menu_id", "visible", "created_at", "updated_at", "updated_by")
-SELECT substr(md5('hide_role_mgmt' || clock_timestamp()::text), 1, 21), 'hltgq', 'Hhbc14qISkBoxiBYSYp', 0, now(), now(), 'admin'
+SELECT substr(lower(sys_guid()), 1, 21), 'hltgq', 'Hhbc14qISkBoxiBYSYp', 0, now(), now(), 'admin'
 WHERE NOT EXISTS (
     SELECT 1 FROM "qixiao-apaas"."t_auto_hltgq_menu_config"
     WHERE "corp_code" = 'hltgq' AND "menu_id" = 'Hhbc14qISkBoxiBYSYp'
 );
 INSERT INTO "qixiao-apaas"."t_auto_hltgq_menu_config"
     ("id", "corp_code", "menu_id", "visible", "created_at", "updated_at", "updated_by")
-SELECT substr(md5('hide_role_assign' || clock_timestamp()::text), 1, 21), 'hltgq', 'Zm2bI895u9JkvG3HhiR', 0, now(), now(), 'admin'
+SELECT substr(lower(sys_guid()), 1, 21), 'hltgq', 'Zm2bI895u9JkvG3HhiR', 0, now(), now(), 'admin'
 WHERE NOT EXISTS (
     SELECT 1 FROM "qixiao-apaas"."t_auto_hltgq_menu_config"
     WHERE "corp_code" = 'hltgq' AND "menu_id" = 'Zm2bI895u9JkvG3HhiR'

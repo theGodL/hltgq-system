@@ -68,7 +68,17 @@
 > 过滤菜单与页面访问权。SQL 第 1.5 段已把 default1 / FSZ / SZ / ZZ / YXBZ / YXBY / ZZ-ZL 初始化为
 > 全量授权（保持现状），MTH 保持 10 条受限授权；新角色默认无菜单（先配置权限再分配成员）。
 
-## 六、已知约束
+## 六、数据库兼容性实测记录（KingbaseES V8R6，2026-12-30 生产库实测）
+
+| 坑 | 现象 | 应对 |
+|---|---|---|
+| `md5()` 为恒定值函数 | 不同输入返回同一哈希（b326b506...），不可用于生成 id | id 生成用 `sys_guid()`（实测 100 次全唯一；`gen_random_uuid()`/`uuid_generate_v4()` 不存在） |
+| JSON 字面量 + `||` 拼接被错误求值 | `'{"allow":true,...}' || r.id` 存入后变成 `"true"`/`"false"`，且 INSERT 仍报成功 | config_json 拼接用 `concat()` 函数 |
+| `t_apaas_auth_page` 四字段 NOT NULL | created_at/created_by/updated_at/updated_by 缺一即插入失败 | 初始化语句显式赋值（now()/'admin'） |
+
+以上三点已写回 `role_admin_schema.sql` 注释与实现，重跑安全。
+
+## 七、已知约束
 
 - ⚠️ **阈值设置写操作管理员化（上线即生效）**：`ThresholdController` 新增/编辑/删除已标注
   `@RequirePerm("threshold:edit"/"threshold:delete")`，上线后只有管理员和被勾选权限点的角色可以维护阈值，
