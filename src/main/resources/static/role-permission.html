@@ -269,16 +269,23 @@ input[type=checkbox]{width:15px;height:15px;accent-color:#1677ff;cursor:pointer}
   }
 
   // ==================== 管理员校验 ====================
-  api('GET', '/auth/current-user').then(function (user) {
-    if (!user || (!user.admin && user.superAdmin !== 'true')) {
-      $('denyMask').style.display = 'flex';
-      throw new Error('deny');
-    }
-    loadRoles();
-    loadScopePage();
-  }).catch(function (e) {
-    if (e.message !== 'deny') { $('denyMask').style.display = 'flex'; }
-  });
+  // ⚠️ /auth/current-user 返回裸对象（无 {code,data} 包装），不走 api() 的 unwrap 逻辑
+  (function () {
+    var BASE = location.pathname.replace(/[^/]*$/, '');
+    fetch(BASE + 'auth/current-user', { credentials: 'include', headers: { Accept: 'application/json' } })
+      .then(function (res) { return res.json(); })
+      .then(function (user) {
+        if (!user || (!user.admin && user.superAdmin !== 'true')) {
+          $('denyMask').style.display = 'flex';
+          return;
+        }
+        loadRoles();
+        loadScopePage();
+      })
+      .catch(function (e) {
+        $('denyMask').style.display = 'flex';
+      });
+  })();
 
   // ==================== 角色列表 ====================
   function loadRoles() {
