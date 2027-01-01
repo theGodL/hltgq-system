@@ -61,7 +61,7 @@ public class RoleAdminService {
 
     /** 合法数据范围 */
     private static final Set<String> VALID_SCOPES = new HashSet<>(Arrays.asList(
-            ScopeRuleService.SCOPE_ALL, ScopeRuleService.SCOPE_MTH, ScopeRuleService.SCOPE_HLT));
+            ScopeRuleService.SCOPE_ALL, ScopeRuleService.SCOPE_MTH, ScopeRuleService.SCOPE_HLT, "custom"));
 
     /** 主体类型 */
     private static final String SUBJECT_ORG = "ORG";
@@ -453,6 +453,7 @@ public class RoleAdminService {
             vo.put("userCount", r.getUserCount());
             DataScopeRule rule = orgRules.get(r.getOrgCode());
             vo.put("scope", rule == null ? ScopeRuleService.SCOPE_ALL : rule.getScopeCode());
+            vo.put("stationIds", rule != null && rule.getConfigJson() != null ? parseStationIds(rule.getConfigJson()) : new ArrayList<>());
             vo.put("ruleEnabled", rule != null);
             return vo;
         }).collect(Collectors.toList());
@@ -464,6 +465,7 @@ public class RoleAdminService {
             vo.put("builtIn", BUILT_IN_CODES.contains(r.getRoleCode()) || "#INNER#".equals(r.getRoleType()));
             DataScopeRule rule = roleRules.get(r.getRoleCode());
             vo.put("scope", rule == null ? ScopeRuleService.SCOPE_ALL : rule.getScopeCode());
+            vo.put("stationIds", rule != null && rule.getConfigJson() != null ? parseStationIds(rule.getConfigJson()) : new ArrayList<>());
             return vo;
         }).collect(Collectors.toList());
         Map<String, Object> result = new LinkedHashMap<>();
@@ -498,6 +500,33 @@ public class RoleAdminService {
             if (!VALID_SCOPES.contains(scope)) {
                 throw new IllegalArgumentException("数据范围非法: " + scope);
             }
+            // 自定义点位：校验并序列化站点集合
+            String configJson = null;
+            if ("custom".equals(scope)) {
+                Object raw = item.get("stationIds");
+                List<String> stationIds = new ArrayList<>();
+                if (raw instanceof List) {
+                    for (Object o : (List<?>) raw) {
+                        String v = o == null ? null : String.valueOf(o).trim();
+                        if (StringUtils.hasText(v) && !stationIds.contains(v)) {
+                            stationIds.add(v);
+                        }
+                    }
+                }
+                if (stationIds.isEmpty()) {
+                    throw new IllegalArgumentException("自定义点位范围至少勾选一个站点: " + subjectCode);
+                }
+                if (stationIds.size() > 1000) {
+                    throw new IllegalArgumentException("自定义点位数量过多（上限 1000）");
+                }
+                Map<String, Object> config = new LinkedHashMap<>();
+                config.put("stationIds", stationIds);
+                try {
+                    configJson = objectMapper.writeValueAsString(config);
+                } catch (Exception e) {
+                    throw new IllegalArgumentException("点位集合序列化失败");
+                }
+            }
             LambdaQueryWrapper<DataScopeRule> wrapper = new LambdaQueryWrapper<>();
             wrapper.eq(DataScopeRule::getCorpCode, "hltgq")
                     .eq(DataScopeRule::getSubjectType, subjectType)
@@ -511,6 +540,7 @@ public class RoleAdminService {
                 existing.setSubjectId(subjectId);
                 existing.setSubjectCode(subjectCode);
                 existing.setScopeCode(scope);
+                existing.setConfigJson(configJson);
                 existing.setEnabled(enabled ? 1 : 0);
                 existing.setCreatedAt(LocalDateTime.now());
                 existing.setCreatedBy(loginName);
@@ -523,6 +553,7 @@ public class RoleAdminService {
                     existing.setSubjectId(subjectId);
                 }
                 existing.setScopeCode(scope);
+                existing.setConfigJson(configJson);
                 existing.setEnabled(enabled ? 1 : 0);
                 existing.setUpdatedAt(LocalDateTime.now());
                 existing.setUpdatedBy(loginName);
@@ -535,6 +566,30 @@ public class RoleAdminService {
         }
         log.info("保存数据范围规则: {} 条, by={}", changed, loginName);
         return changed;
+    }
+
+    /** 解析规则 config_json 的自定义点位集合 */
+    private List<String> parseStationIds(String configJson) {
+        List<String> out = new ArrayList<>();
+        if (!StringUtils.hasText(configJson)) {
+            return out;
+        }
+        try {
+            JsonNode node = objectMapper.readTree(configJson).path("stationIds");
+            if (node.isArray()) {
+                for (JsonNode n : node) {
+                    if (n.isValueNode() && StringUtils.hasText(n.asText())) {
+                        String v = n.asText().trim();
+                        if (!out.contains(v)) {
+                            out.add(v);
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignore) {
+            // 非法 config_json 按空集合处理
+        }
+        return out;
     }
 
     // ==================== 内部工具 ====================

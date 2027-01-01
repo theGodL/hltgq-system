@@ -196,6 +196,26 @@ input[type=checkbox]{width:15px;height:15px;accent-color:#1677ff;cursor:pointer}
   </div>
 </div>
 
+<!-- 站点选择弹窗（自定义点位） -->
+<div class="dlg-mask" id="stationDlg">
+  <div class="dlg" style="width:520px">
+    <div class="dlg-title" id="stationDlgTitle">选择点位</div>
+    <div class="dlg-body">
+      <div style="display:flex;gap:8px;margin-bottom:10px">
+        <input id="stationSearch" placeholder="搜索站点名称" style="flex:1">
+        <button class="btn btn-default btn-sm" id="stationSelectAll">全选</button>
+        <button class="btn btn-default btn-sm" id="stationClearAll">清空</button>
+      </div>
+      <div class="cand-list" id="stationList" style="max-height:340px"><div class="empty">加载中...</div></div>
+      <div style="font-size:12px;color:#94a3b8;margin-top:8px">已选 <b id="stationCount">0</b> 个点位（未勾选的点位该部门不可见；未挂渠系的站点也可勾选）</div>
+    </div>
+    <div class="dlg-actions">
+      <button class="btn btn-default" data-close="stationDlg">取消</button>
+      <button class="btn btn-primary" id="stationDlgOk">确定</button>
+    </div>
+  </div>
+</div>
+
 <!-- 删除确认弹窗 -->
 <div class="dlg-mask" id="confirmDlg">
   <div class="dlg">
@@ -262,7 +282,7 @@ input[type=checkbox]{width:15px;height:15px;accent-color:#1677ff;cursor:pointer}
     });
   }
 
-  var SCOPE_LABEL = { all: '全部数据', mth: '麻塘湖灌区', hlt: '花凉亭灌区' };
+  var SCOPE_LABEL = { all: '全部数据', mth: '麻塘湖灌区', hlt: '花凉亭灌区', custom: '自定义点位' };
   function scopeTag(scope) {
     var s = SCOPE_LABEL[scope] || scope || '全部数据';
     return '<span class="scope-tag scope-' + esc(scope || 'all') + '">' + esc(s) + '</span>';
@@ -570,19 +590,28 @@ input[type=checkbox]{width:15px;height:15px;accent-color:#1677ff;cursor:pointer}
   function loadScopePage() {
     api('GET', '/role-admin/data-scope').then(function (data) {
       S.deptState = {};
-      (data.depts || []).forEach(function (d) { S.deptState[d.orgCode] = { orgId: d.orgId, orgName: d.orgName, scope: d.scope || 'all' }; });
+      (data.depts || []).forEach(function (d) {
+        S.deptState[d.orgCode] = { orgId: d.orgId, orgName: d.orgName, scope: d.scope || 'all', stationIds: d.stationIds || [] };
+      });
       S.roleScopeState = {};
-      (data.roles || []).forEach(function (r) { S.roleScopeState[r.roleCode] = { roleId: r.roleId, roleName: r.roleName, scope: r.scope || 'all' }; });
+      (data.roles || []).forEach(function (r) {
+        S.roleScopeState[r.roleCode] = { roleId: r.roleId, roleName: r.roleName, scope: r.scope || 'all', stationIds: r.stationIds || [], builtIn: r.builtIn === true };
+      });
       renderDeptTable('');
       renderRoleScope();
     }).catch(function (e) { toast('加载数据权限失败: ' + e.message, true); });
   }
   function scopeSelect(prefix, code, value) {
     var html = '<select data-scope-for="' + prefix + ':' + esc(code) + '">';
-    ['all', 'mth', 'hlt'].forEach(function (s) {
+    ['all', 'mth', 'hlt', 'custom'].forEach(function (s) {
       html += '<option value="' + s + '"' + (value === s ? ' selected' : '') + '>' + SCOPE_LABEL[s] + '</option>';
     });
     return html + '</select>';
+  }
+  function renderScopeExtra(prefix, code, st) {
+    if (st.scope !== 'custom') return '';
+    var n = (st.stationIds || []).length;
+    return '<button class="btn btn-default btn-sm" style="margin-left:8px" data-pick-dept="' + esc(code) + '">选择点位(' + n + ')</button>';
   }
   function renderDeptTable(kw) {
     kw = (kw || '').trim().toLowerCase();
@@ -591,7 +620,7 @@ input[type=checkbox]{width:15px;height:15px;accent-color:#1677ff;cursor:pointer}
       var d = S.deptState[code];
       if (kw && d.orgName.toLowerCase().indexOf(kw) < 0 && code.toLowerCase().indexOf(kw) < 0) return;
       html += '<tr><td>' + esc(d.orgName) + '</td><td>' + esc(code) + '</td><td>—</td>' +
-        '<td>' + scopeSelect('ORG', code, d.scope) + '</td></tr>';
+        '<td>' + scopeSelect('ORG', code, d.scope) + renderScopeExtra('ORG', code, d) + '</td></tr>';
     });
     html += '</tbody></table>';
     $('deptBox').innerHTML = Object.keys(S.deptState).length ? html : '<div class="empty">暂无部门</div>';
@@ -602,10 +631,11 @@ input[type=checkbox]{width:15px;height:15px;accent-color:#1677ff;cursor:pointer}
     Object.keys(S.roleScopeState).forEach(function (code) {
       var r = S.roleScopeState[code];
       var locked = r.builtIn === true;
+      var extra = (!locked && r.scope === 'custom') ? '<button class="btn btn-default btn-sm" style="margin-left:8px" data-pick-role="' + esc(code) + '">选择点位(' + (r.stationIds || []).length + ')</button>' : '';
       html += '<tr><td>' + esc(r.roleName) + (locked ? ' <span class="lock">🔒</span>' : '') + '</td><td>' + esc(code) + '</td>' +
         '<td>' + (locked
           ? '<span class="scope-tag scope-all">全部数据（豁免）</span>'
-          : scopeSelect('ROLE', code, r.scope)) + '</td></tr>';
+          : scopeSelect('ROLE', code, r.scope) + extra) + '</td></tr>';
     });
     html += '</tbody></table>';
     $('roleScopeBox').innerHTML = html;
@@ -616,20 +646,122 @@ input[type=checkbox]{width:15px;height:15px;accent-color:#1677ff;cursor:pointer}
       var key = el.getAttribute('data-scope-for');
       if (key.indexOf(prefix + ':') !== 0) return;
       var code = key.split(':')[1];
-      el.onchange = function () { if (state[code]) state[code].scope = el.value; };
+      el.onchange = function () {
+        if (state[code]) {
+          state[code].scope = el.value;
+          // 切到自定义点位且未配置站点时，自动打开选择器
+          if (el.value === 'custom' && !(state[code].stationIds || []).length) {
+            openStationPicker(prefix, code);
+          }
+        }
+      };
     });
   }
   $('deptSearch').oninput = debounce(function () { renderDeptTable($('deptSearch').value); }, 200);
+
+  // ==================== 自定义点位选择器 ====================
+  var pickCtx = { kind: 'ORG', code: null };
+  S.stationList = null;
+  S.stationSel = {};
+  S.stationFiltered = [];
+
+  function openStationPicker(kind, code) {
+    var st = kind === 'ROLE' ? S.roleScopeState[code] : S.deptState[code];
+    if (!st) return;
+    pickCtx = { kind: kind, code: code };
+    $('stationDlgTitle').textContent = '选择点位 — ' + (st.orgName || st.roleName || code);
+    S.stationSel = {};
+    (st.stationIds || []).forEach(function (id) { S.stationSel[id] = true; });
+    $('stationSearch').value = '';
+    loadStations(function () { renderStationList(''); });
+    $('stationDlg').classList.add('show');
+  }
+
+  function loadStations(cb) {
+    if (S.stationList) { cb(); return; }
+    fetch('/hltgq-site/st-stinfo/list', { credentials: 'include', headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (list) {
+        S.stationList = (Array.isArray(list) ? list : []).map(function (s) {
+          return { id: s.id, stcd: s.stcd, name: s.stnm || s.id };
+        });
+        cb();
+      })
+      .catch(function (e) { toast('站点列表加载失败: ' + e.message, true); cb(); });
+  }
+
+  function renderStationList(kw) {
+    kw = (kw || '').trim().toLowerCase();
+    var html = '';
+    S.stationFiltered = [];
+    (S.stationList || []).forEach(function (s) {
+      var name = (s.name || '').toLowerCase();
+      var code = (s.stcd || '').toLowerCase();
+      if (kw && name.indexOf(kw) < 0 && code.indexOf(kw) < 0) return;
+      S.stationFiltered.push(s.id);
+      html += '<label class="cand-item"><input type="checkbox" data-sid="' + esc(s.id) + '"' + (S.stationSel[s.id] ? ' checked' : '') + '> <span>' + esc(s.name) + (s.stcd ? ' <span style="color:#94a3b8;font-size:11px">' + esc(s.stcd) + '</span>' : '') + '</span></label>';
+    });
+    $('stationList').innerHTML = html || '<div class="empty">无匹配站点</div>';
+    updateStationCount();
+    Array.prototype.forEach.call($('stationList').querySelectorAll('input[type=checkbox]'), function (el) {
+      el.onchange = function () {
+        var id = el.getAttribute('data-sid');
+        if (el.checked) S.stationSel[id] = true; else delete S.stationSel[id];
+        updateStationCount();
+      };
+    });
+  }
+
+  function updateStationCount() { $('stationCount').textContent = Object.keys(S.stationSel).length; }
+
+  $('stationSearch').oninput = debounce(function () { renderStationList($('stationSearch').value); }, 250);
+  $('stationSelectAll').onclick = function () {
+    S.stationFiltered.forEach(function (id) { S.stationSel[id] = true; });
+    renderStationList($('stationSearch').value);
+  };
+  $('stationClearAll').onclick = function () {
+    S.stationFiltered.forEach(function (id) { delete S.stationSel[id]; });
+    renderStationList($('stationSearch').value);
+  };
+  $('stationDlgOk').onclick = function () {
+    var ids = Object.keys(S.stationSel);
+    var st = pickCtx.kind === 'ROLE' ? S.roleScopeState[pickCtx.code] : S.deptState[pickCtx.code];
+    if (st) st.stationIds = ids;
+    $('stationDlg').classList.remove('show');
+    renderDeptTable($('deptSearch') ? $('deptSearch').value : '');
+    renderRoleScope();
+  };
+  // 点位按钮事件委托（部门 / 角色行）
+  document.addEventListener('click', function (ev) {
+    var el = ev.target && ev.target.closest ? ev.target.closest('[data-pick-dept],[data-pick-role]') : null;
+    if (!el) return;
+    var dCode = el.getAttribute('data-pick-dept');
+    if (dCode) openStationPicker('ORG', dCode);
+    else {
+      var rCode = el.getAttribute('data-pick-role');
+      if (rCode) openStationPicker('ROLE', rCode);
+    }
+  });
   $('btnSaveScope').onclick = function () {
     var items = [];
     Object.keys(S.deptState).forEach(function (code) {
       var d = S.deptState[code];
-      items.push({ subjectType: 'ORG', subjectId: d.orgId, subjectCode: code, scope: d.scope, enabled: true });
+      var item = { subjectType: 'ORG', subjectId: d.orgId, subjectCode: code, scope: d.scope, enabled: true };
+      if (d.scope === 'custom') {
+        item.stationIds = d.stationIds || [];
+        if (!item.stationIds.length) { toast('部门「' + d.orgName + '」自定义点位为空，请先选择点位', true); return; }
+      }
+      items.push(item);
     });
     Object.keys(S.roleScopeState).forEach(function (code) {
       var r = S.roleScopeState[code];
       if (r.builtIn === true) return; // 内置管理员豁免数据范围，不提交规则
-      items.push({ subjectType: 'ROLE', subjectId: r.roleId, subjectCode: code, scope: r.scope, enabled: true });
+      var item = { subjectType: 'ROLE', subjectId: r.roleId, subjectCode: code, scope: r.scope, enabled: true };
+      if (r.scope === 'custom') {
+        item.stationIds = r.stationIds || [];
+        if (!item.stationIds.length) { toast('角色「' + r.roleName + '」自定义点位为空，请先选择点位', true); return; }
+      }
+      items.push(item);
     });
     api('POST', '/role-admin/data-scope', items).then(function (data) {
       toast('保存成功，变更 ' + (data && data.changed || 0) + ' 条规则（即时生效）');

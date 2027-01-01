@@ -114,16 +114,28 @@ public class ScopeRuleService {
         }
         try {
             List<String> deptCodes = userScopeMapper.selectDeptCodesByUserId(userId);
-            String byDept = matchRules(rules, "ORG", deptCodes);
+            DataScopeRule byDept = matchRules(rules, "ORG", deptCodes);
             if (byDept != null) {
-                return byDept;
+                return scopeString(byDept);
             }
             List<String> roleCodes = userScopeMapper.selectRoleCodesByUserId(userId);
-            return matchRules(rules, "ROLE", roleCodes);
+            DataScopeRule byRole = matchRules(rules, "ROLE", roleCodes);
+            return byRole != null ? scopeString(byRole) : null;
         } catch (Exception e) {
             log.warn("数据范围规则判定失败 userId={}，回退旧逻辑：{}", userId, e.getMessage());
             return legacyResolve(userId);
         }
+    }
+
+    /** 规则 → 对外范围字符串：custom 拼规则 id（供站点集合解析），all 返回 null（不限制） */
+    private String scopeString(DataScopeRule rule) {
+        if (rule == null) {
+            return null;
+        }
+        if ("custom".equals(rule.getScopeCode())) {
+            return "custom:" + rule.getId();
+        }
+        return SCOPE_ALL.equals(rule.getScopeCode()) ? null : rule.getScopeCode();
     }
 
     /** 启用规则列表；查询异常返回 null（触发回退），无规则返回空列表 */
@@ -139,9 +151,9 @@ public class ScopeRuleService {
     }
 
     /**
-     * 规则匹配：任一编码命中启用规则即返回范围；同类多条命中取最受限（mth > hlt > all）。
+     * 规则匹配：任一编码命中启用规则即返回规则；同类多条命中取最受限（mth &gt; hlt &gt; all/custom 并列按定义序）。
      */
-    private String matchRules(List<DataScopeRule> rules, String subjectType, List<String> codes) {
+    private DataScopeRule matchRules(List<DataScopeRule> rules, String subjectType, List<String> codes) {
         if (codes == null || codes.isEmpty()) {
             return null;
         }
@@ -151,7 +163,7 @@ public class ScopeRuleService {
                 codeSet.add(c.trim());
             }
         }
-        String best = null;
+        DataScopeRule best = null;
         int bestRank = Integer.MAX_VALUE;
         for (DataScopeRule rule : rules) {
             if (rule == null || !subjectType.equals(rule.getSubjectType())) {
@@ -164,14 +176,14 @@ public class ScopeRuleService {
             if (scope == null) {
                 continue;
             }
-            int rank = RESTRICT_ORDER.indexOf(scope);
+            int rank = "custom".equals(scope) ? 1 : RESTRICT_ORDER.indexOf(scope);
             if (rank < 0 || rank >= bestRank) {
                 continue;
             }
-            best = scope;
+            best = rule;
             bestRank = rank;
         }
-        return SCOPE_ALL.equals(best) ? null : best;
+        return best;
     }
 
     /** 旧硬编码判定（部门 mthsksnglzx / 角色 MTH → mth），作为回退兜底保留 */

@@ -58,13 +58,16 @@ VALUES
 ON CONFLICT ("corp_code", "point_code") DO NOTHING;
 
 -- 1.3 部门 / 角色数据范围规则表（平台无数据范围概念，自建；匹配按 subject_code）
+--     v2（2027-01-01）：config_json 支持 scope_code=custom 的自定义点位集合（{"stationIds":[...]}），
+--     已在生产库执行 ALTER TABLE ... ADD COLUMN IF NOT EXISTS "config_json" text
 CREATE TABLE IF NOT EXISTS "qixiao-apaas"."t_auto_hltgq_data_scope_rule" (
     "id"           varchar(32) PRIMARY KEY,
     "corp_code"    varchar(64) NOT NULL DEFAULT 'hltgq',
     "subject_type" varchar(16) NOT NULL,              -- ORG=部门 / ROLE=角色
     "subject_id"   varchar(64),                       -- 部门 / 角色 id（展示冗余）
     "subject_code" varchar(64) NOT NULL,              -- 部门编码 / 角色编码（匹配键）
-    "scope_code"   varchar(16) NOT NULL,              -- all=全部 / mth=麻塘湖 / hlt=花凉亭
+    "scope_code"   varchar(16) NOT NULL,              -- all=全部 / mth=麻塘湖 / hlt=花凉亭 / custom=自定义点位
+    "config_json"  text,                              -- custom 时：{"stationIds":["档案主键",...]}
     "enabled"      smallint     NOT NULL DEFAULT 1,
     "remark"       varchar(255),
     "created_at"   timestamp with time zone DEFAULT now(),
@@ -73,6 +76,8 @@ CREATE TABLE IF NOT EXISTS "qixiao-apaas"."t_auto_hltgq_data_scope_rule" (
     "updated_by"   varchar(64),
     CONSTRAINT "uk_hltgq_scope_rule" UNIQUE ("corp_code", "subject_type", "subject_code")
 );
+-- 幂等补列（已建表环境）
+ALTER TABLE "qixiao-apaas"."t_auto_hltgq_data_scope_rule" ADD COLUMN IF NOT EXISTS "config_json" text;
 
 -- 1.4 预置规则：兼容现有 MTH 部门 / 角色判定（部门规则优先于角色规则，多规则取最受限）
 INSERT INTO "qixiao-apaas"."t_auto_hltgq_data_scope_rule"
