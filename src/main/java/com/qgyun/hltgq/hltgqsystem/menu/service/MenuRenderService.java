@@ -36,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 菜单渲染服务（展示端，供主题壳调用）。
@@ -88,15 +89,43 @@ public class MenuRenderService {
 
     /**
      * 主路径：转发平台菜单接口取基础树，叠加配置后返回。
+     * <p>平台菜单响应按会话缓存 60 秒：平台菜单接口偶发慢/超时（>5s 读超时会导致主接口 503，
+     * 主题降级到浏览器本地缓存旧树），缓存后稳态请求不再打平台接口，菜单变更传播延迟 ≤60s。
      */
     public MenuTreeVO renderTree(HttpServletRequest request) {
         String sessionId = sessionContextService.extractSessionId(request);
         if (!StringUtils.hasText(sessionId)) {
             throw new UnauthorizedException("未登录：缺少会话 ID");
         }
-        String body = forwardToPlatform(request, sessionId);
+        String body = cachedPlatformBody(sessionId, request);
         List<RawNode> baseRoots = parsePlatformTree(body);
         return buildOverlayTree(baseRoots);
+    }
+
+    /** 平台菜单响应会话级缓存（60 秒 TTL） */
+    private final ConcurrentHashMap<String, CachedPlatformBody> platformBodyCache = new ConcurrentHashMap<>();
+
+    private String cachedPlatformBody(String sessionId, HttpServletRequest request) {
+        CachedPlatformBody cached = platformBodyCache.get(sessionId);
+        long now = System.currentTimeMillis();
+        if (cached != null && cached.expireAt > now) {
+            return cached.body;
+        }
+        String body = forwardToPlatform(request, sessionId);
+        platformBodyCache.put(sessionId, new CachedPlatformBody(body, now + PLATFORM_BODY_CACHE_TTL_MS));
+        return body;
+    }
+
+    private static final long PLATFORM_BODY_CACHE_TTL_MS = 60 * 1000L;
+
+    private static final class CachedPlatformBody {
+        final String body;
+        final long expireAt;
+
+        CachedPlatformBody(String body, long expireAt) {
+            this.body = body;
+            this.expireAt = expireAt;
+        }
     }
 
     /**
