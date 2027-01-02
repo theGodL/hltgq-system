@@ -34,6 +34,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Micr
 .tab-body{padding:16px 18px;display:none;flex-direction:column}
 .tab-body.active{display:flex}
 #tab-perms.active{flex:1;overflow:hidden;min-height:0}
+#tab-scope.active{flex:1;overflow:hidden;min-height:0;display:flex;flex-direction:column}
+.scope-scroll{flex:1;overflow-y:auto;min-height:0}
 /* ===== 通用 ===== */
 .btn{display:inline-flex;align-items:center;justify-content:center;height:30px;padding:0 14px;border:1px solid transparent;border-radius:6px;font-size:13px;font-family:inherit;cursor:pointer;transition:all .2s}
 .btn-primary{background:#1677ff;color:#fff;border-color:#1677ff}
@@ -157,14 +159,16 @@ input[type=checkbox]{width:15px;height:15px;accent-color:#1677ff;cursor:pointer}
     <!-- Tab 3：数据权限 -->
     <div class="tab-body" id="tab-scope">
       <div class="perm-tip">按部门设置登录人可见的数据范围；部门规则优先于角色规则，多规则取最受限。无规则默认「全部数据」。保存后即时生效。</div>
-      <div class="sub-title">部门数据范围</div>
-      <div class="scope-toolbar">
-        <input id="deptSearch" placeholder="搜索部门" style="width:200px">
-        <button class="btn btn-primary" id="btnSaveScope">保存数据权限</button>
+      <div class="scope-scroll">
+        <div class="sub-title">部门数据范围</div>
+        <div class="scope-toolbar">
+          <input id="deptSearch" placeholder="搜索部门" style="width:200px">
+          <button class="btn btn-primary" id="btnSaveScope">保存数据权限</button>
+        </div>
+        <div id="deptBox"></div>
+        <div class="sub-title">角色数据范围（兼容规则）</div>
+        <div id="roleScopeBox"></div>
       </div>
-      <div id="deptBox"></div>
-      <div class="sub-title">角色数据范围（兼容规则）</div>
-      <div id="roleScopeBox"></div>
     </div>
   </div>
 </div>
