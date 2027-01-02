@@ -31,8 +31,9 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Micr
 .tabs{display:flex;gap:2px;padding:0 18px;border-bottom:1px solid #e2e8f0}
 .tab{padding:11px 14px;font-size:13px;color:#64748b;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
 .tab.active{color:#1677ff;border-bottom-color:#1677ff;font-weight:600}
-.tab-body{padding:16px 18px;display:none}
-.tab-body.active{display:block}
+.tab-body{padding:16px 18px;display:none;flex-direction:column}
+.tab-body.active{display:flex}
+#tab-perms.active{max-height:calc(100vh - 220px);overflow:hidden}
 /* ===== 通用 ===== */
 .btn{display:inline-flex;align-items:center;justify-content:center;height:30px;padding:0 14px;border:1px solid transparent;border-radius:6px;font-size:13px;font-family:inherit;cursor:pointer;transition:all .2s}
 .btn-primary{background:#1677ff;color:#fff;border-color:#1677ff}
@@ -73,7 +74,7 @@ tr:hover td{background:#f8fafc}
 .cand-item:hover{background:#f8fafc}
 .cand-item:last-child{border-bottom:none}
 /* ===== 功能权限树 ===== */
-.perm-tree{user-select:none;max-height:calc(100vh - 320px);overflow-y:auto;border:1px solid #e2e8f0;border-radius:6px;padding:8px}
+.perm-tree{user-select:none;flex:1;overflow-y:auto;min-height:0;border:1px solid #e2e8f0;border-radius:6px;padding:8px}
 .prow{display:flex;align-items:center;gap:8px;min-height:32px;padding:2px 8px;border-radius:6px}
 .prow:hover{background:#f8fafc}
 .pname{font-size:13px;color:#1f1f1f;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -86,7 +87,7 @@ tr:hover td{background:#f8fafc}
 .perm-point input[type=checkbox]{width:13px;height:13px;accent-color:#1677ff;cursor:pointer}
 input[type=checkbox]{width:15px;height:15px;accent-color:#1677ff;cursor:pointer}
 .perm-tip{font-size:12px;color:#94a3b8;margin:8px 0 10px}
-.perm-actions{display:flex;gap:8px;margin-top:12px}
+.perm-actions{flex-shrink:0;display:flex;gap:8px;align-items:center;padding:10px 0 0;border-top:1px solid #f1f5f9;margin-top:8px}
 /* ===== 数据权限 ===== */
 .scope-toolbar{display:flex;gap:10px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
 .scope-table td select{width:150px}
@@ -149,6 +150,7 @@ input[type=checkbox]{width:15px;height:15px;accent-color:#1677ff;cursor:pointer}
       <div class="perm-actions">
         <button class="btn btn-primary" id="btnSavePerms">保存功能权限</button>
         <button class="btn btn-default" id="btnResetPerms">重置加载</button>
+        <span class="perm-hint" id="permHint"></span>
       </div>
     </div>
 
