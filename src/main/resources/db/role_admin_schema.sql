@@ -171,3 +171,40 @@ WHERE "corp_code" = 'hltgq' AND "menu_id" IN ('Hhbc14qISkBoxiBYSYp', 'Zm2bI895u9
 -- UPDATE "qixiao-apaas"."t_auto_hltgq_menu_config" SET "visible"=1, "updated_by"='admin', "updated_at"=now()
 --   WHERE "corp_code"='hltgq' AND "menu_id" IN ('Hhbc14qISkBoxiBYSYp','Zm2bI895u9JkvG3HhiR');
 -- DELETE FROM "qixiao-apaas"."t_apaas_sys_menu" WHERE "corp_code"='hltgq' AND "id"='HltgqRolePermMenu001';
+
+-- 1.2.1 权限点说明文案（供权限管理页悬浮提示展示，2026-01-02）
+UPDATE "qixiao-apaas"."t_auto_hltgq_perm_point" SET "remark" = CASE "point_code"
+  WHEN 'rain:adjust' THEN '雨量数据管理页的「补偿值修正」：对某站某设备的雨量数据加减一个补偿值，用于修正传感器偏差。勾选后才能新增/修改补偿配置。'
+  WHEN 'rain:delete' THEN '雨量数据管理页的「删除数据」：删除某时段的雨量记录（不可恢复，删除时须填写设备补偿）。高危操作，建议只给管理员。'
+  WHEN 'rain:import' THEN '雨量数据管理页的「导入」：批量导入雨量数据。'
+  WHEN 'threshold:edit' THEN '阈值设置页的「新增/编辑」：为站点设置告警阈值（警戒值/警戒方向）。勾选后才能新增和修改阈值。'
+  WHEN 'threshold:delete' THEN '阈值设置页的「删除」：删除已配置的阈值，删除后该站点不再按此阈值告警。'
+  WHEN 'gate:control' THEN '闸门监测页的「远程控制」：向闸门下发开/关/停指令（recall/recall-confirm）。涉及现场设备动作，高危，建议只给闸门运维负责人。'
+  WHEN 'gate:param-edit' THEN '闸门监测页的「流量参数编辑」：修改闸站流量计算参数（如流量系数）。影响流量统计结果，建议只给业务负责人。'
+  WHEN 'site:sort-edit' THEN '雨量监测页的「站点排序」：调整站点在页面上的显示顺序，影响所有用户看到的顺序。'
+  WHEN 'stppn:manage' THEN '水位数据的人工管理：人工录入/修改/删除水位数据，以及删除前预检、删除、恢复等操作。'
+  WHEN 'river:edit' THEN '河道数据的编辑：新增/修改/删除河道水情数据。'
+  WHEN 'video:ptz' THEN '视频监测页的「云台控制」：转动摄像头（上下左右）、变焦、停止。只有球机/云台机型才有此面板。涉及现场设备，建议只给值班/运维角色。'
+  WHEN 'video:playback' THEN '视频监测的「录像回放」：查看历史录像。'
+  WHEN 'waterplan:publish' THEN '用水计划管理页的「计划下达」：把用水计划下达到各管理所。'
+  WHEN 'allocation:issue' THEN '渠系配水决策页的「配水指令下发」：下发配水指令到现场。'
+  WHEN 'workorder:dispatch' THEN '工单管理页的「派发」：把工单派给处理人。'
+  WHEN 'workorder:delete' THEN '工单管理页的「删除」：删除工单记录。'
+  WHEN 'patrol:plan-edit' THEN '巡检计划页的「编辑」：新增/修改巡检计划。'
+  WHEN 'patrol:plan-delete' THEN '巡检计划页的「删除」：删除巡检计划。'
+  WHEN 'patrol:issue-handle' THEN '问题记录页的「处理」：对巡检发现的问题进行处理/闭环。'
+  WHEN 'inventory:inbound' THEN '物资管理页的「入库」：新增物资入库单。'
+  WHEN 'inventory:outbound' THEN '物资管理页的「出库」：新增物资出库单。'
+  WHEN 'inventory:audit' THEN '出入库管理页的「审核」：审核出入库单。'
+  WHEN 'duty:edit' THEN '值班管理页的「排班编辑」：新增/修改值班排班。'
+  WHEN 'duty:handover' THEN '值班交接班页的「交接确认」：确认接班/交班。'
+  WHEN 'msg:rule-edit' THEN '消息规则设置页的编辑：修改消息接收规则、短信接收人（含增删改、导入导出）。'
+  WHEN 'wres:config-edit' THEN '水资源配置页的编辑：修改水资源配置参数。'
+  WHEN 'canal:sort-edit' THEN '渠系排序页的保存：调整渠系/站点的排序，影响所有页面的显示顺序。'
+  WHEN 'station:import' THEN '站点管理的「导入」：批量导入站点档案。'
+  WHEN 'station:bind' THEN '站点详情页的「绑定」：把站点绑定到设备/渠道（站点归属关系维护）。'
+  WHEN 'wsaving:edit' THEN '节水管理模块的编辑：节水方案、节水指标、年报数据的增删改。'
+  WHEN 'menu:admin' THEN '菜单管理页的操作：修改菜单结构/显隐/排序（影响所有用户）。'
+  ELSE "remark"
+END, "updated_by" = 'admin', "updated_at" = now()
+WHERE "corp_code" = 'hltgq';

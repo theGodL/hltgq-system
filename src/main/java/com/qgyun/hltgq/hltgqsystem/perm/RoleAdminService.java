@@ -709,6 +709,7 @@ public class RoleAdminService {
                 Map<String, Object> pvo = new LinkedHashMap<>();
                 pvo.put("code", point.getPointCode());
                 pvo.put("name", point.getName());
+                pvo.put("desc", point.getRemark());
                 pvo.put("granted", true);
                 pts.add(pvo);
             }
@@ -732,6 +733,7 @@ public class RoleAdminService {
             Map<String, Object> pvo = new LinkedHashMap<>();
             pvo.put("code", point.getPointCode());
             pvo.put("name", point.getName());
+            pvo.put("desc", point.getRemark());
             pvo.put("granted", granted.contains(point.getPointCode()));
             points.add(pvo);
         }

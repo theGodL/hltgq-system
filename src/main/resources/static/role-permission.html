@@ -93,6 +93,11 @@ input[type=checkbox]{width:15px;height:15px;accent-color:#1677ff;cursor:pointer}
 .sub-title{font-size:13px;font-weight:600;color:#334155;margin:16px 0 8px;display:flex;align-items:center;gap:6px}
 .sub-title:first-of-type{margin-top:0}
 .perm-deny{position:fixed;inset:0;z-index:99999;background:#f5f7fa;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+/* 悬浮说明（纯 CSS） */
+.tip{position:relative;cursor:help;border-bottom:1px dotted #94a3b8}
+.tip:hover::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:5000;max-width:320px;white-space:normal;background:#1e293b;color:#fff;font-size:12px;line-height:1.6;padding:8px 10px;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.18);font-weight:400;text-align:left}
+.tip-r:hover::after{left:auto;right:0}
+.prow .tip:hover::after{top:calc(100% + 4px)}
 </style>
 </head>
 <body>
@@ -525,13 +530,14 @@ input[type=checkbox]{width:15px;height:15px;accent-color:#1677ff;cursor:pointer}
       var leaf = !(n.children && n.children.length);
       var pointsHtml = '';
       (n.points || []).forEach(function (p) {
-        pointsHtml += '<span class="perm-point"><label><input type="checkbox" data-point="' + esc(p.code) + '" data-menu="' + esc(n.menuId) + '"' +
-          (st.points[p.code] ? ' checked' : '') + '>' + esc(p.name) + '</label><span class="sensitive-tag">敏感权限</span></span>';
+        var pdesc = p.desc || ('控制「' + p.name + '」这个操作按钮：勾选后该角色才能看到并使用，未勾选则按钮隐藏且后端接口拒绝（403）。');
+        pointsHtml += '<span class="perm-point"><label class="tip tip-r" data-tip="' + esc(pdesc) + '"><input type="checkbox" data-point="' + esc(p.code) + '" data-menu="' + esc(n.menuId) + '"' +
+          (st.points[p.code] ? ' checked' : '') + '>' + esc(p.name) + '</label><span class="sensitive-tag tip tip-r" data-tip="「敏感权限」= 页面内的操作按钮权限（如新增/编辑/删除/导入等），比页面访问权限更细一级。勾选哪个按钮，该角色就能用哪个。">敏感权限</span></span>';
       });
       html += '<div class="prow">' +
         '<span class="caret' + (leaf ? ' leaf' : '') + '" data-toggle="' + (leaf ? '' : n.menuId) + '">' + (leaf ? '└' : '▾') + '</span>' +
-        '<input type="checkbox" data-allow="' + esc(n.menuId) + '"' + (st.allow ? ' checked' : '') + '>' +
-        '<span class="pname">' + esc(n.name) + (n.hidden ? ' <span class="sensitive-tag" style="background:#f5f5f5;color:#8c8c8c;border-color:#d9d9d9">已隐藏</span>' : '') + '</span>' + pointsHtml + '</div>';
+        '<input type="checkbox" data-allow="' + esc(n.menuId) + '"' + (st.allow ? ' checked' : '') + ' title="页面访问权限：勾选后该角色可访问此页面并显示在菜单中；取消则菜单不显示、直接打开网址也会被拦截">' +
+        '<span class="pname">' + esc(n.name) + (n.hidden ? ' <span class="sensitive-tag tip" style="background:#f5f5f5;color:#8c8c8c;border-color:#d9d9d9" data-tip="此菜单已在「菜单管理」中被隐藏（对所有人生效）。即使这里勾选了权限，用户的菜单里也不会显示；如需显示请到「菜单管理」中开启。">已隐藏</span>' : '') + '</span>' + pointsHtml + '</div>';
       if (!leaf) {
         html += '<div class="pchildren" data-children="' + esc(n.menuId) + '">' + renderPermNodes(n.children, false) + '</div>';
       }
