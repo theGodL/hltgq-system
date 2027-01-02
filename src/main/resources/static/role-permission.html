@@ -93,11 +93,9 @@ input[type=checkbox]{width:15px;height:15px;accent-color:#1677ff;cursor:pointer}
 .sub-title{font-size:13px;font-weight:600;color:#334155;margin:16px 0 8px;display:flex;align-items:center;gap:6px}
 .sub-title:first-of-type{margin-top:0}
 .perm-deny{position:fixed;inset:0;z-index:99999;background:#f5f7fa;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px}
-/* 悬浮说明（纯 CSS） */
-.tip{position:relative;cursor:help;border-bottom:1px dotted #94a3b8}
-.tip:hover::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:5000;max-width:320px;white-space:normal;background:#1e293b;color:#fff;font-size:12px;line-height:1.6;padding:8px 10px;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.18);font-weight:400;text-align:left}
-.tip-r:hover::after{left:auto;right:0}
-.prow .tip:hover::after{top:calc(100% + 4px)}
+/* 悬浮说明（JS 驱动，脱离父容器） */
+#hlt-tip{position:absolute;z-index:9999;max-width:340px;min-width:180px;background:#1e293b;color:#e2e8f0;font-size:12px;line-height:1.7;padding:10px 14px;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.22);pointer-events:none;display:none;font-weight:400;text-align:left}
+#hlt-tip::after{content:'';position:absolute;bottom:-6px;left:var(--tip-left,50%);transform:translateX(-50%);border-left:6px solid transparent;border-right:6px solid transparent;border-top:6px solid #1e293b}
 </style>
 </head>
 <body>
@@ -803,6 +801,33 @@ input[type=checkbox]{width:15px;height:15px;accent-color:#1677ff;cursor:pointer}
     }).catch(function (e) { toast(e.message, true); });
   };
 
+  // ==================== 悬浮说明（JS 驱动，弹向上方） ====================
+  var tipEl = document.getElementById('hlt-tip');
+  document.addEventListener('mouseover', function (e) {
+    var t = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
+    if (!t) { tipEl.style.display = 'none'; return; }
+    var tipText = t.getAttribute('data-tip');
+    if (!tipText) { tipEl.style.display = 'none'; return; }
+    tipEl.textContent = tipText;
+    tipEl.style.display = 'block';
+    var rect = t.getBoundingClientRect();
+    var tipH = tipEl.offsetHeight || 60;
+    var tipW = Math.min(340, tipEl.offsetWidth || 300);
+    var top = rect.top - tipH - 8;
+    if (top < 8) top = rect.bottom + 8;
+    var left = rect.left + rect.width / 2 - tipW / 2;
+    if (left < 8) left = 8;
+    if (left + tipW > window.innerWidth - 8) left = window.innerWidth - 8 - tipW;
+    tipEl.style.top = top + 'px';
+    tipEl.style.left = left + 'px';
+    tipEl.style.setProperty('--tip-left', (rect.left + rect.width / 2 - left) + 'px');
+  }, true);
+  document.addEventListener('mouseout', function (e) {
+    var t = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
+    if (t) tipEl.style.display = 'none';
+  }, true);
+  window.addEventListener('scroll', function () { tipEl.style.display = 'none'; }, true);
+
   // ==================== 弹窗关闭 / 工具 ====================
   Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function (b) {
     b.onclick = function () { $(b.getAttribute('data-close')).classList.remove('show'); };
@@ -816,5 +841,6 @@ input[type=checkbox]{width:15px;height:15px;accent-color:#1677ff;cursor:pointer}
   }
 })();
 </script>
+<div id="hlt-tip"></div>
 </body>
 </html>
