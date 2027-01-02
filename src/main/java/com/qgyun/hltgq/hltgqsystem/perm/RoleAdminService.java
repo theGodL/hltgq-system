@@ -1,6 +1,7 @@
 package com.qgyun.hltgq.hltgqsystem.perm;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.qgyun.hltgq.hltgqsystem.model.util.ShortIdGenerator;
@@ -319,6 +320,7 @@ public class RoleAdminService {
                     k -> new ArrayList<>()).add(row);
         }
         // 角色 → 页面权限（allow）与权限点（comps 冒号 key）
+        boolean isInBuiltInAdmin = StringUtils.hasText(roleId) && requireRole(roleId).isBuiltIn();
         Map<String, AuthPagePerm> permByPage = new HashMap<>();
         if (StringUtils.hasText(roleId)) {
             LambdaQueryWrapper<AuthPagePerm> wrapper = new LambdaQueryWrapper<>();
@@ -335,7 +337,7 @@ public class RoleAdminService {
             if (!"#APP#".equals(row.getCategory())) {
                 continue;
             }
-            Map<String, Object> node = buildTreeNode(row, childrenOf, permByPage, enabledPoints);
+            Map<String, Object> node = buildTreeNode(row, childrenOf, permByPage, enabledPoints, isInBuiltInAdmin);
             if (node != null) {
                 roots.add(node);
             }
@@ -407,6 +409,8 @@ public class RoleAdminService {
             payload.put("allow", allow);
             payload.put("changed", true);
             // comps：保留非权限点项（平台组件权限），按本次勾选重建权限点项（allow 为布尔，与平台格式一致）
+            // ⚠️ 总是携带 comps 字段（完整重建数组）：平台对缺省 comps 的语义是"保留原值"，
+            //    取消全部权限点时必须显式提交（含空数组/仅平台项的数组）才能清掉
             List<Map<String, Object>> comps = new ArrayList<>();
             if (existingRoot != null && existingRoot.path("comps").isArray()) {
                 for (JsonNode comp : existingRoot.path("comps")) {
@@ -425,9 +429,8 @@ public class RoleAdminService {
                 added.put("allow", Boolean.TRUE);
                 comps.add(added);
             }
-            if (!comps.isEmpty()) {
-                payload.put("comps", comps);
-            }
+            // 无条件携带 comps（完整重建数组；取消全部权限点时为仅含平台组件项或空数组，平台按提交值清掉权限点）
+            payload.put("comps", comps);
             payloads.add(payload);
         }
         if (payloads.isEmpty()) {
@@ -549,15 +552,16 @@ public class RoleAdminService {
                 dataScopeRuleMapper.insert(existing);
                 changed++;
             } else {
-                if (StringUtils.hasText(subjectId)) {
-                    existing.setSubjectId(subjectId);
-                }
-                existing.setScopeCode(scope);
-                existing.setConfigJson(configJson);
-                existing.setEnabled(enabled ? 1 : 0);
-                existing.setUpdatedAt(LocalDateTime.now());
-                existing.setUpdatedBy(loginName);
-                dataScopeRuleMapper.updateById(existing);
+                // 显式 UpdateWrapper：scope 非 custom 时把 config_json 置空（updateById 会忽略 null 字段导致残留）
+                LambdaUpdateWrapper<DataScopeRule> uw = new LambdaUpdateWrapper<>();
+                uw.eq(DataScopeRule::getId, existing.getId())
+                        .set(DataScopeRule::getSubjectId, StringUtils.hasText(subjectId) ? subjectId : existing.getSubjectId())
+                        .set(DataScopeRule::getScopeCode, scope)
+                        .set(DataScopeRule::getConfigJson, configJson)
+                        .set(DataScopeRule::getEnabled, enabled ? 1 : 0)
+                        .set(DataScopeRule::getUpdatedAt, LocalDateTime.now())
+                        .set(DataScopeRule::getUpdatedBy, loginName);
+                dataScopeRuleMapper.update(null, uw);
                 changed++;
             }
         }
@@ -653,17 +657,18 @@ public class RoleAdminService {
         return map;
     }
 
-    /** 权限树节点递归构建（仅 #APP# 业务菜单；分组无 #APP# 子节点时整枝剪除） */
+    /** 权限树节点递归构建（仅 #APP# 业务菜单；分组无 #APP# 子节点时整枝剪除；内置管理员强制全部勾选） */
     private Map<String, Object> buildTreeNode(RoleAdminQueryMapper.MenuConfigRow row,
                                               Map<String, List<RoleAdminQueryMapper.MenuConfigRow>> childrenOf,
-                                              Map<String, AuthPagePerm> permByPage, Set<String> enabledPoints) {
+                                              Map<String, AuthPagePerm> permByPage, Set<String> enabledPoints,
+                                              boolean isInBuiltInAdmin) {
         List<RoleAdminQueryMapper.MenuConfigRow> childRows = childrenOf
                 .getOrDefault(row.getMenuId(), Collections.emptyList()).stream()
                 .filter(c -> "#APP#".equals(c.getCategory()))
                 .collect(Collectors.toList());
         List<Map<String, Object>> children = new ArrayList<>();
         for (RoleAdminQueryMapper.MenuConfigRow child : childRows) {
-            Map<String, Object> node = buildTreeNode(child, childrenOf, permByPage, enabledPoints);
+            Map<String, Object> node = buildTreeNode(child, childrenOf, permByPage, enabledPoints, isInBuiltInAdmin);
             if (node != null) {
                 children.add(node);
             }
@@ -679,6 +684,23 @@ public class RoleAdminService {
         vo.put("type", isGroup ? "GROUP" : "MENU");
         vo.put("url", urlOf(row.getConfigJson()));
         vo.put("children", children.isEmpty() ? null : children);
+        // 内置管理员：固定全部勾选（不读 auth_page 记录，因为内置角色通过代码豁免拥有全部权限）
+        if (isInBuiltInAdmin) {
+            vo.put("allow", true);
+            String url0 = urlOf(row.getConfigJson());
+            List<Map<String, Object>> pts = new ArrayList<>();
+            for (PermPoint point : permPointService.listAll()) {
+                if (point.getEnabled() == null || point.getEnabled() != 1) continue;
+                if (url0 == null || !url0.equals(point.getPageUrl())) continue;
+                Map<String, Object> pvo = new LinkedHashMap<>();
+                pvo.put("code", point.getPointCode());
+                pvo.put("name", point.getName());
+                pvo.put("granted", true);
+                pts.add(pvo);
+            }
+            vo.put("points", pts);
+            return vo;
+        }
         AuthPagePerm perm = permByPage.get(row.getMenuId());
         JsonNode root = parseConfig(perm == null ? null : perm.getConfigJson());
         vo.put("allow", root != null && root.path("allow").asBoolean(false));
