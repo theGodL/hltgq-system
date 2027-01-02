@@ -683,6 +683,7 @@ public class RoleAdminService {
         vo.put("name", row.getName());
         vo.put("type", isGroup ? "GROUP" : "MENU");
         vo.put("url", urlOf(row.getConfigJson()));
+        vo.put("hidden", row.getMcVisible() == 0);
         vo.put("children", children.isEmpty() ? null : children);
         // 内置管理员：固定全部勾选（不读 auth_page 记录，因为内置角色通过代码豁免拥有全部权限）
         if (isInBuiltInAdmin) {

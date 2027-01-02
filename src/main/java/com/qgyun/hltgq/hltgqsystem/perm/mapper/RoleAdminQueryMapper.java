@@ -122,10 +122,13 @@ public interface RoleAdminQueryMapper {
             "FROM \"qixiao-apaas\".\"t_apaas_uc_org\" o WHERE o.\"corp_code\" = 'hltgq' ORDER BY o.\"name\"")
     List<OrgRow> selectDeptList();
 
-    /** 平台菜单配置行（权限树构建：含 config_json 的 url 信息） */
+    /** 平台菜单配置行（权限树构建：含 config_json 的 url 信息；LEFT JOIN menu_config 取展示层隐藏状态） */
     @Select("SELECT m.\"id\" AS \"menuId\", m.\"name\" AS \"name\", m.\"type\" AS \"type\", m.\"category\" AS \"category\", " +
-            "m.\"app_parent\" AS \"appParent\", m.\"show_order\" AS \"showOrder\", m.\"config_json\" AS \"configJson\" " +
-            "FROM \"qixiao-apaas\".\"t_apaas_sys_menu\" m WHERE m.\"corp_code\" = 'hltgq' " +
+            "m.\"app_parent\" AS \"appParent\", m.\"show_order\" AS \"showOrder\", m.\"config_json\" AS \"configJson\", " +
+            "COALESCE(mc.\"visible\", 1) AS \"mcVisible\" " +
+            "FROM \"qixiao-apaas\".\"t_apaas_sys_menu\" m " +
+            "LEFT JOIN \"qixiao-apaas\".\"t_auto_hltgq_menu_config\" mc ON mc.\"corp_code\" = m.\"corp_code\" AND mc.\"menu_id\" = m.\"id\" " +
+            "WHERE m.\"corp_code\" = 'hltgq' " +
             "AND m.\"use_status\" = '#ENABLED#' ORDER BY m.\"show_order\"")
     List<MenuConfigRow> selectMenuConfigRows();
 
@@ -252,7 +255,7 @@ public interface RoleAdminQueryMapper {
         public Long getUserCount() { return userCount == null ? 0L : userCount; }
     }
 
-    /** 行 VO：平台菜单配置 */
+    /** 行 VO：平台菜单配置（mcVisible=1 显示 / 0 被 menu_config 隐藏） */
     class MenuConfigRow {
         private String menuId;
         private String name;
@@ -261,6 +264,7 @@ public interface RoleAdminQueryMapper {
         private String appParent;
         private Double showOrder;
         private String configJson;
+        private Integer mcVisible;
 
         public String getMenuId() { return menuId; }
         public String getName() { return name; }
@@ -269,5 +273,6 @@ public interface RoleAdminQueryMapper {
         public String getAppParent() { return appParent; }
         public Double getShowOrder() { return showOrder; }
         public String getConfigJson() { return configJson; }
+        public Integer getMcVisible() { return mcVisible == null ? 1 : mcVisible; }
     }
 }
