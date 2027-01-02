@@ -33,7 +33,7 @@ public interface RoleAdminQueryMapper {
             "  JOIN \"qixiao-apaas\".\"t_apaas_uc_user\" u ON u.\"id\" = rel.\"rel_id\" AND u.\"corp_code\" = 'hltgq' " +
             "  WHERE rel.\"biz_id\" = r.\"id\" AND rel.\"field_id\" = 'USER' AND rel.\"corp_code\" = 'hltgq') AS \"memberCount\" " +
             "FROM \"qixiao-apaas\".\"t_apaas_auth_role\" r WHERE r.\"corp_code\" = 'hltgq' " +
-            "ORDER BY r.\"created_at\"")
+            "ORDER BY CASE WHEN r.\"type\" = '#INNER#' OR r.\"code\" IN ('hltgq_default_admin','administra') THEN 0 ELSE 1 END, r.\"created_at\"")
     List<RoleRow> selectRoleList();
 
     /** 角色直接成员（USER / BLACK_LIST 分组：关联用户 + 部门聚合名） */
