@@ -38,6 +38,8 @@ VALUES
     ('pp_threshold_edit',    'hltgq', 'threshold:edit',      '阈值新增编辑',   '/hltgq-site/threshold-setting.html',       20, 'admin'),
     ('pp_threshold_delete',  'hltgq', 'threshold:delete',    '阈值删除',       '/hltgq-site/threshold-setting.html',       21, 'admin'),
     ('pp_gate_control',      'hltgq', 'gate:control',        '闸门远程控制',   '/hltgq-site/gate-monitor-page.html',       30, 'admin'),
+    ('pp_video_ptz',         'hltgq', 'video:ptz',           '云台控制',       '/hltgq-device/monitor.html',               35, 'admin'),
+    ('pp_video_playback',    'hltgq', 'video:playback',      '录像回放',       '/hltgq-device/playback.html',              36, 'admin'),
     ('pp_waterplan_publish', 'hltgq', 'waterplan:publish',   '用水计划下达',   '/hltgq-site/water-plan-list.html',         40, 'admin'),
     ('pp_allocation_issue',  'hltgq', 'allocation:issue',    '配水指令下发',   '/hltgq-site/water-allocation-decision.html', 41, 'admin'),
     ('pp_workorder_dispatch','hltgq', 'workorder:dispatch',  '工单派发',       '/hltgq-site/work-order-list.html',         50, 'admin'),
