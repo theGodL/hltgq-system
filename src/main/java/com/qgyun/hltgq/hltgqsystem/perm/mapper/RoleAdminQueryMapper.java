@@ -255,6 +255,29 @@ public interface RoleAdminQueryMapper {
         public Long getUserCount() { return userCount == null ? 0L : userCount; }
     }
 
+    /** 站点+渠系分组数据（自定义点位选择器用） */
+    @Select("SELECT s.\"id\" AS \"stationId\", s.\"zzkaec\" AS \"stationName\", s.\"iofhpi\" AS \"stcd\", " +
+            "COALESCE(c.\"id\", '') AS \"canalId\", COALESCE(c.\"gfaegg\", '未挂渠系') AS \"canalName\" " +
+            "FROM \"qixiao-apaas\".\"t_auto_hltgq_5nw74_vnqqef\" s " +
+            "LEFT JOIN \"qixiao-apaas\".\"t_auto_hltgq_knc3g_egvnhw\" c ON s.\"ywvyds\" = c.\"id\" " +
+            "ORDER BY COALESCE(c.\"gfaegg\", '未挂渠系'), s.\"zzkaec\"")
+    List<StationCanalRow> selectStationCanalGroups();
+
+    /** 行 VO：站点+渠系 */
+    class StationCanalRow {
+        private String stationId;
+        private String stationName;
+        private String stcd;
+        private String canalId;
+        private String canalName;
+
+        public String getStationId() { return stationId; }
+        public String getStationName() { return stationName; }
+        public String getStcd() { return stcd; }
+        public String getCanalId() { return canalId; }
+        public String getCanalName() { return canalName; }
+    }
+
     /** 行 VO：平台菜单配置（mcVisible=1 显示 / 0 被 menu_config 隐藏） */
     class MenuConfigRow {
         private String menuId;

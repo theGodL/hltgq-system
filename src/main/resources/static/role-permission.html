@@ -679,27 +679,41 @@ input[type=checkbox]{width:15px;height:15px;accent-color:#1677ff;cursor:pointer}
 
   function loadStations(cb) {
     if (S.stationList) { cb(); return; }
-    fetch('/hltgq-site/st-stinfo/list', { credentials: 'include', headers: { Accept: 'application/json' } })
-      .then(function (r) { return r.json(); })
-      .then(function (list) {
-        S.stationList = (Array.isArray(list) ? list : []).map(function (s) {
-          return { id: s.id, stcd: s.stcd, name: s.stnm || s.id };
-        });
-        cb();
-      })
-      .catch(function (e) { toast('站点列表加载失败: ' + e.message, true); cb(); });
+    api('GET', '/role-admin/data-scope/stations').then(function (list) {
+      S.stationList = (Array.isArray(list) ? list : []).map(function (s) {
+        return { id: s.stationId, stcd: s.stcd, name: s.stationName, canal: s.canalName };
+      });
+      cb();
+    }).catch(function (e) { toast('站点列表加载失败: ' + e.message, true); cb(); });
   }
 
   function renderStationList(kw) {
     kw = (kw || '').trim().toLowerCase();
-    var html = '';
-    S.stationFiltered = [];
+    // group by canal
+    var groups = {};
+    var order = [];
     (S.stationList || []).forEach(function (s) {
       var name = (s.name || '').toLowerCase();
       var code = (s.stcd || '').toLowerCase();
+      var canal = s.canal || '未挂渠系';
       if (kw && name.indexOf(kw) < 0 && code.indexOf(kw) < 0) return;
+      if (!groups[canal]) { groups[canal] = []; order.push(canal); }
+      groups[canal].push(s);
       S.stationFiltered.push(s.id);
-      html += '<label class="cand-item"><input type="checkbox" data-sid="' + esc(s.id) + '"' + (S.stationSel[s.id] ? ' checked' : '') + '> <span>' + esc(s.name) + (s.stcd ? ' <span style="color:#94a3b8;font-size:11px">' + esc(s.stcd) + '</span>' : '') + '</span></label>';
+    });
+    var html = '';
+    order.forEach(function (canal) {
+      var stations = groups[canal];
+      var gid = 'cg_' + canal.replace(/[^\u4e00-\u9fa5a-zA-Z0-9]/g, '_');
+      html += '<div style="padding:6px 12px 4px;font-size:12px;font-weight:600;color:#334155;display:flex;align-items:center;gap:8px">' +
+        '<span>' + esc(canal) + '</span><span style="color:#94a3b8;font-weight:400;font-size:11px">(' + stations.length + ')</span>' +
+        '<span style="flex:1"></span>' +
+        '<button class="act-btn" style="font-size:11px" onclick="void(0)" data-group-all="' + esc(gid) + '" data-group-ids=\'' + JSON.stringify(stations.map(function(s){return s.id;})) + '\'>全选</button>' +
+        '<button class="act-btn danger" style="font-size:11px" onclick="void(0)" data-group-none="' + esc(gid) + '" data-group-ids=\'' + JSON.stringify(stations.map(function(s){return s.id;})) + '\'>取消</button>' +
+        '</div>';
+      stations.forEach(function (s) {
+        html += '<label class="cand-item" style="padding-left:24px"><input type="checkbox" data-sid="' + esc(s.id) + '"' + (S.stationSel[s.id] ? ' checked' : '') + '> <span>' + esc(s.name) + (s.stcd ? ' <span style="color:#94a3b8;font-size:11px">' + esc(s.stcd) + '</span>' : '') + '</span></label>';
+      });
     });
     $('stationList').innerHTML = html || '<div class="empty">无匹配站点</div>';
     updateStationCount();
@@ -708,6 +722,21 @@ input[type=checkbox]{width:15px;height:15px;accent-color:#1677ff;cursor:pointer}
         var id = el.getAttribute('data-sid');
         if (el.checked) S.stationSel[id] = true; else delete S.stationSel[id];
         updateStationCount();
+      };
+    });
+    // group all/none buttons
+    Array.prototype.forEach.call($('stationList').querySelectorAll('[data-group-all]'), function (el) {
+      el.onclick = function () {
+        var ids = JSON.parse(el.getAttribute('data-group-ids'));
+        ids.forEach(function (id) { S.stationSel[id] = true; });
+        renderStationList($('stationSearch').value);
+      };
+    });
+    Array.prototype.forEach.call($('stationList').querySelectorAll('[data-group-none]'), function (el) {
+      el.onclick = function () {
+        var ids = JSON.parse(el.getAttribute('data-group-ids'));
+        ids.forEach(function (id) { delete S.stationSel[id]; });
+        renderStationList($('stationSearch').value);
       };
     });
   }

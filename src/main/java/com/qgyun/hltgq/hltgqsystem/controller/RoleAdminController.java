@@ -145,6 +145,12 @@ public class RoleAdminController {
         return ok(roleAdminService.dataScopeOverview());
     }
 
+    /** 站点+渠系分组数据（自定义点位选择器） */
+    @GetMapping("/data-scope/stations")
+    public Map<String, Object> dataScopeStations() {
+        return ok(roleAdminService.dataScopeStations());
+    }
+
     /** 保存数据范围规则：[{subjectType, subjectId, subjectCode, scope, enabled}] */
     @PostMapping("/data-scope")
     public Map<String, Object> saveDataScope(@RequestBody List<Map<String, Object>> items) {

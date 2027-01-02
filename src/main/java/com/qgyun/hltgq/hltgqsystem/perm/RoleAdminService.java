@@ -444,6 +444,19 @@ public class RoleAdminService {
 
     // ==================== 数据范围 ====================
 
+    /** 自定义点位选择器的站点+渠系分组数据 */
+    public List<Map<String, Object>> dataScopeStations() {
+        return queryMapper.selectStationCanalGroups().stream().map(r -> {
+            Map<String, Object> vo = new LinkedHashMap<>();
+            vo.put("stationId", r.getStationId());
+            vo.put("stationName", r.getStationName());
+            vo.put("stcd", r.getStcd());
+            vo.put("canalId", r.getCanalId());
+            vo.put("canalName", r.getCanalName());
+            return vo;
+        }).collect(Collectors.toList());
+    }
+
     /** 数据范围总览：部门列表 + 当前范围、角色列表 + 当前范围（兼容兜底规则） */
     public Map<String, Object> dataScopeOverview() {
         Map<String, DataScopeRule> orgRules = scopeRulesByCode(SUBJECT_ORG);
