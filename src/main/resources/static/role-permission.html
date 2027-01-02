@@ -802,8 +802,9 @@ input[type=checkbox]{width:15px;height:15px;accent-color:#1677ff;cursor:pointer}
   };
 
   // ==================== 悬浮说明（JS 驱动，弹向上方） ====================
-  var tipEl = document.getElementById('hlt-tip');
   document.addEventListener('mouseover', function (e) {
+    var tipEl = document.getElementById('hlt-tip');
+    if (!tipEl) return;
     var t = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
     if (!t) { tipEl.style.display = 'none'; return; }
     var tipText = t.getAttribute('data-tip');
@@ -822,11 +823,10 @@ input[type=checkbox]{width:15px;height:15px;accent-color:#1677ff;cursor:pointer}
     tipEl.style.left = left + 'px';
     tipEl.style.setProperty('--tip-left', (rect.left + rect.width / 2 - left) + 'px');
   }, true);
-  document.addEventListener('mouseout', function (e) {
-    var t = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
-    if (t) tipEl.style.display = 'none';
+  window.addEventListener('scroll', function () {
+    var tipEl = document.getElementById('hlt-tip');
+    if (tipEl) tipEl.style.display = 'none';
   }, true);
-  window.addEventListener('scroll', function () { tipEl.style.display = 'none'; }, true);
 
   // ==================== 弹窗关闭 / 工具 ====================
   Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function (b) {
